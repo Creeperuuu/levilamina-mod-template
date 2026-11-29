@@ -1,5 +1,10 @@
 #pragma once
 
+#include <atomic>
+#include <thread>
+
+#include "Config.h"
+#include "audio/MicTest.h"
 #include "ll/api/mod/NativeMod.h"
 
 namespace levi_voicechat {
@@ -12,6 +17,8 @@ public:
     VoiceChatMod() : mSelf(*ll::mod::NativeMod::current()) {}
 
     [[nodiscard]] ll::mod::NativeMod& getSelf() const { return mSelf; }
+    [[nodiscard]] Config&             getConfig() { return mConfig; }
+    [[nodiscard]] audio::MicTest&     getMicTest() { return mMicTest; }
 
     /// @return True if the mod is loaded successfully.
     bool load();
@@ -22,12 +29,15 @@ public:
     /// @return True if the mod is disabled successfully.
     bool disable();
 
-    // TODO: Implement this method if you need to unload the mod.
-    // /// @return True if the mod is unloaded successfully.
-    // bool unload();
-
 private:
+    void runMicTestMeter();
+    void stopMicTest();
+
     ll::mod::NativeMod& mSelf;
+    Config              mConfig;
+    audio::MicTest      mMicTest;
+    std::thread         mMeterThread;
+    std::atomic<bool>   mMeterRun{false};
 };
 
 } // namespace levi_voicechat

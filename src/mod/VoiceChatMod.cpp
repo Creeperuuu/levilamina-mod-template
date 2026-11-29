@@ -1,5 +1,11 @@
 #include "mod/VoiceChatMod.h"
 
+#include <algorithm>
+#include <chrono>
+#include <string>
+
+#include "audio/WasapiCommon.h"
+#include "ll/api/Config.h"
 #include "ll/api/mod/RegisterHelper.h"
 
 namespace levi_voicechat {
@@ -10,20 +16,71 @@ VoiceChatMod& VoiceChatMod::getInstance() {
 }
 
 bool VoiceChatMod::load() {
-    getSelf().getLogger().debug("Loading...");
-    // Code for loading the mod goes here.
+    auto& log = getSelf().getLogger();
+    log.debug("Loading...");
+
+    auto path = getSelf().getConfigDir() / "config.json";
+    if (!ll::config::loadConfig(mConfig, path)) {
+        log.warn("Failed to load config, writing defaults to {}", path.string());
+        if (!ll::config::saveConfig(mConfig, path)) log.error("Failed to save default config");
+    }
     return true;
 }
 
+static std::string meterBar(float db) {
+    constexpr int width = 30;
+    int           n     = std::clamp(static_cast<int>((db + 60.0f) / 60.0f * width), 0, width);
+    return std::string(static_cast<size_t>(n), '#') + std::string(static_cast<size_t>(width - n), '-');
+}
+
 bool VoiceChatMod::enable() {
-    getSelf().getLogger().debug("Enabling...");
-    // Code for enabling the mod goes here.
+    auto& log = getSelf().getLogger();
+    log.debug("Enabling...");
+
+    for (auto const& d : audio::listAudioDevices(eCapture))
+        log.info("[input]  {}{} | id: {}", d.name, d.isDefault ? " (default)" : "", audio::wideToUtf8(d.id));
+    for (auto const& d : audio::listAudioDevices(eRender))
+        log.info("[output] {}{} | id: {}", d.name, d.isDefault ? " (default)" : "", audio::wideToUtf8(d.id));
+
+    if (mConfig.micTestOnStart) {
+        audio::MicTest::Options opts;
+        opts.inputDevice  = audio::utf8ToWide(mConfig.inputDevice);
+        opts.outputDevice = audio::utf8ToWide(mConfig.outputDevice);
+        opts.loopback     = mConfig.micTestLoopback;
+        opts.gain         = mConfig.micGain;
+        auto err          = mMicTest.start(opts);
+        if (!err.empty()) {
+            log.error("Mic test failed to start: {}", err);
+        } else {
+            if (!mMicTest.loopbackError().empty()) log.warn("Loopback disabled: {}", mMicTest.loopbackError());
+            log.info("Mic test running for {}s{}", mConfig.micTestSeconds, mConfig.micTestLoopback ? " (loopback on, use headphones)" : "");
+            mMeterRun    = true;
+            mMeterThread = std::thread([this] { runMicTestMeter(); });
+        }
+    }
     return true;
+}
+
+void VoiceChatMod::runMicTestMeter() {
+    auto& log   = getSelf().getLogger();
+    auto  until = std::chrono::steady_clock::now() + std::chrono::seconds(std::max(1, mConfig.micTestSeconds));
+    while (mMeterRun.load() && std::chrono::steady_clock::now() < until && mMicTest.running()) {
+        log.info("mic [{}] rms {:.1f} dB  peak {:.1f} dB", meterBar(mMicTest.rmsDb()), mMicTest.rmsDb(), mMicTest.peakDb());
+        std::this_thread::sleep_for(std::chrono::milliseconds(500));
+    }
+    mMicTest.stop();
+    if (mMeterRun.load()) log.info("Mic test finished");
+}
+
+void VoiceChatMod::stopMicTest() {
+    mMeterRun = false;
+    if (mMeterThread.joinable()) mMeterThread.join();
+    mMicTest.stop();
 }
 
 bool VoiceChatMod::disable() {
     getSelf().getLogger().debug("Disabling...");
-    // Code for disabling the mod goes here.
+    stopMicTest();
     return true;
 }
 
