@@ -1,6 +1,11 @@
 #include "audio/OpusCodec.h"
 
+// The libopus package installs its headers either flat or under opus/, depending on the build.
+#if __has_include(<opus/opus.h>)
+#include <opus/opus.h>
+#else
 #include <opus.h>
+#endif
 
 #include "audio/AudioFormat.h"
 
