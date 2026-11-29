@@ -9,7 +9,7 @@ Client-side voice chat mod for [LeviLauncher](https://github.com/LiteLDev) / Lev
 
 - [x] Project scaffold and build workflow
 - [x] Realtime microphone test (WASAPI capture/playback, level meter, loopback)
-- [ ] Voice transport (manual connect for Java servers)
+- [x] Voice transport: Simple Voice Chat UDP protocol client (AES-GCM, Opus), connect via connection string
 - [ ] Per-player volume adjustment
 - [ ] HUD icons
 - [ ] Simple Voice Chat style GUI
@@ -36,3 +36,14 @@ After the first launch, edit `mods/levi-voicechat/config.json`: set `"micTestOnS
 On the next start the log prints available input/output devices (with ids), then a live level meter
 for `micTestSeconds` seconds. `micTestLoopback` plays your voice back, so use headphones.
 Set `inputDevice` / `outputDevice` to a device id from the log to pick a non-default device.
+
+## Connecting to a Simple Voice Chat server
+
+The mod speaks the Simple Voice Chat UDP protocol (compatibility version 21) directly.
+SVC servers hand out the per-player secret through a Java plugin message that Bedrock clients
+(Geyser) never receive, so the mod needs the **connection string** from somewhere else:
+
+`"connection": "svc:<base64 of the raw voicechat:secret payload>"` in `config.json`, plus `"autoConnect": true`.
+If the payload carries no voice host, set `"voiceHost"` to the server's address.
+Push-to-talk defaults to `V` (`pttKey` is a Windows virtual-key code); `"activation": "voice"` switches to voice activation.
+Limitation: distance attenuation is not applied yet (the mod does not know player positions).

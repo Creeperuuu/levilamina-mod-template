@@ -5,6 +5,7 @@
 
 #include "Config.h"
 #include "audio/MicTest.h"
+#include "voice/VoiceSession.h"
 #include "ll/api/mod/NativeMod.h"
 
 namespace levi_voicechat {
@@ -19,6 +20,11 @@ public:
     [[nodiscard]] ll::mod::NativeMod& getSelf() const { return mSelf; }
     [[nodiscard]] Config&             getConfig() { return mConfig; }
     [[nodiscard]] audio::MicTest&     getMicTest() { return mMicTest; }
+    [[nodiscard]] voice::VoiceSession& getSession() { return mSession; }
+
+    // Parses and connects with the given connection string. Returns an empty string on success.
+    std::string connectVoice(std::string const& connection);
+    void        disconnectVoice();
 
     /// @return True if the mod is loaded successfully.
     bool load();
@@ -36,6 +42,7 @@ private:
     ll::mod::NativeMod& mSelf;
     Config              mConfig;
     audio::MicTest      mMicTest;
+    voice::VoiceSession mSession;
     std::thread         mMeterThread;
     std::atomic<bool>   mMeterRun{false};
 };

@@ -19,6 +19,8 @@ bool VoiceChatMod::load() {
     auto& log = getSelf().getLogger();
     log.debug("Loading...");
 
+    mSession.onState([this](net::VoiceState st) { getSelf().getLogger().info("Voice chat: {}", net::toString(st)); });
+
     auto path = getSelf().getConfigDir() / "config.json";
     if (!ll::config::loadConfig(mConfig, path)) {
         log.warn("Failed to load config, writing defaults to {}", path.string());
@@ -26,6 +28,28 @@ bool VoiceChatMod::load() {
     }
     return true;
 }
+
+std::string VoiceChatMod::connectVoice(std::string const& connection) {
+    net::ConnectionInfo info;
+    if (auto err = net::ConnectionInfo::fromConnectionString(connection, info); !err.empty()) return err;
+
+    // The mic test and the voice session cannot share the microphone.
+    stopMicTest();
+
+    auto& s = mSession.settings();
+    s.activation       = mConfig.activation == "voice" ? static_cast<int>(voice::Activation::Voice)
+                                                       : static_cast<int>(voice::Activation::PushToTalk);
+    s.pttKey           = mConfig.pttKey;
+    s.voiceThresholdDb = mConfig.voiceThresholdDb;
+    s.micGain          = mConfig.micGain;
+    s.outputVolume     = mConfig.outputVolume;
+
+    return mSession.connect(
+        info, mConfig.voiceHost, audio::utf8ToWide(mConfig.inputDevice), audio::utf8ToWide(mConfig.outputDevice)
+    );
+}
+
+void VoiceChatMod::disconnectVoice() { mSession.disconnect(); }
 
 static std::string meterBar(float db) {
     constexpr int width = 30;
@@ -42,7 +66,11 @@ bool VoiceChatMod::enable() {
     for (auto const& d : audio::listAudioDevices(eRender))
         log.info("[output] {}{} | id: {}", d.name, d.isDefault ? " (default)" : "", audio::wideToUtf8(d.id));
 
-    if (mConfig.micTestOnStart) {
+    if (mConfig.autoConnect && !mConfig.connection.empty()) {
+        auto err = connectVoice(mConfig.connection);
+        if (!err.empty()) log.error("Voice connect: {}", err);
+        else log.info("Voice chat connecting to the voice server...");
+    } else if (mConfig.micTestOnStart) {
         audio::MicTest::Options opts;
         opts.inputDevice  = audio::utf8ToWide(mConfig.inputDevice);
         opts.outputDevice = audio::utf8ToWide(mConfig.outputDevice);
@@ -81,6 +109,7 @@ void VoiceChatMod::stopMicTest() {
 bool VoiceChatMod::disable() {
     getSelf().getLogger().debug("Disabling...");
     stopMicTest();
+    disconnectVoice();
     return true;
 }
 
