@@ -12,6 +12,7 @@
 #include "audio/AudioFormat.h"
 #include "audio/AudioPlayback.h"
 #include "audio/MicCapture.h"
+#include "audio/NoiseSuppressor.h"
 #include "audio/OpusCodec.h"
 #include "net/VoiceClient.h"
 #include "voice/PlayerRegistry.h"
@@ -60,6 +61,7 @@ private:
     audio::MicCapture              mMic;
     audio::AudioPlayback           mPlayback;
     audio::OpusEnc                 mEncoder;
+    audio::NoiseSuppressor         mNoise; // capture thread only
 
     std::mutex                                                mSpeakersMutex;
     std::unordered_map<net::Uuid, std::unique_ptr<Speaker>, net::UuidHash> mSpeakers;

@@ -369,6 +369,7 @@ void VoiceGui::applyDrag(int x) {
     case SliderGain: st.micGain = snap(t * 4.0f, 1.0f, 4.0f); break;
     case SliderOutput: st.outputVolume = snap(t * 2.0f, 1.0f, 2.0f); break;
     case SliderThreshold: st.voiceThresholdDb = std::round(-80.0f + t * 80.0f); break;
+    case SliderNoise: st.noiseStrength = std::round(t * 20.0f) / 20.0f; break;
     case SliderPlayer: mSession->players().setVolume(mDragPlayer, snap(t * 2.0f, 1.0f, 2.0f)); break;
     default: break;
     }
@@ -400,6 +401,10 @@ void VoiceGui::onMouseDown(int x, int y) {
                           : static_cast<int>(voice::Activation::PushToTalk);
         changed();
         break;
+    case BtnNoise:
+        st.noiseSuppression = !st.noiseSuppression.load();
+        changed();
+        break;
     case BtnPttKey: mRebind = true; break;
     case BtnConnect:
         mMsg.clear();
@@ -413,6 +418,7 @@ void VoiceGui::onMouseDown(int x, int y) {
     case SliderGain:
     case SliderOutput:
     case SliderThreshold:
+    case SliderNoise:
     case SliderPlayer:
         mDragId   = hit->id;
         mDragArg  = hit->arg;
@@ -569,13 +575,21 @@ void VoiceGui::paint(HDC dc, int w, int h) {
         std::wstring pk = mRebind ? L"Press a key... (Esc cancels)" : L"Push-to-talk key: " + keyName(st.pttKey.load());
         button(rect(PadX + (ContentW + 16) / 2, ya, (ContentW - 16) / 2, 34), pk, mRebind ? Style::On : Style::Normal, BtnPttKey);
 
-        // sliders
-        int ys = ya + 52;
+        // noise suppression: toggle + strength
+        int  yn    = ya + 46;
+        bool noise = st.noiseSuppression.load();
+        int  half  = (ContentW - 16) / 2;
+        button(rect(PadX, yn + 10, half, 34), noise ? L"Noise suppression: On" : L"Noise suppression: Off", noise ? Style::On : Style::Normal, BtnNoise);
+        float ns = st.noiseStrength.load();
+        slider(PadX + half + 16, u(yn), half, L"Suppression strength", ns, 0.0f, 1.0f, fmt(L"%.0f%%", ns * 100.0), SliderNoise, 0);
+
+        // gain / volume / threshold
+        int   ys   = yn + 58;
         float gain = st.micGain.load(), outv = st.outputVolume.load();
-        slider(PadX, u(ys), ContentW, L"Microphone amplification", gain, 0.0f, 4.0f, fmt(L"%.0f%%", gain * 100.0), SliderGain, 0);
-        slider(PadX, u(ys + 52), ContentW, L"Voice volume", outv, 0.0f, 2.0f, fmt(L"%.0f%%", outv * 100.0), SliderOutput, 0);
+        slider(PadX, u(ys), half, L"Microphone amplification", gain, 0.0f, 4.0f, fmt(L"%.0f%%", gain * 100.0), SliderGain, 0);
+        slider(PadX + half + 16, u(ys), half, L"Voice volume", outv, 0.0f, 2.0f, fmt(L"%.0f%%", outv * 100.0), SliderOutput, 0);
         float thr = st.voiceThresholdDb.load();
-        slider(PadX, u(ys + 104), ContentW, voiceAct ? L"Voice activation threshold" : L"Voice activation threshold (used with Voice activation)", thr, -80.0f, 0.0f, fmt(L"%.0f dB", thr), SliderThreshold, 0);
+        slider(PadX, u(ys + 52), ContentW, voiceAct ? L"Voice activation threshold" : L"Voice activation threshold (used with Voice activation)", thr, -80.0f, 0.0f, fmt(L"%.0f dB", thr), SliderThreshold, 0);
 
         // footer
         SelectObject(dc, fSmall);

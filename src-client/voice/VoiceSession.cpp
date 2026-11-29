@@ -33,6 +33,7 @@ std::string VoiceSession::connect(
     disconnect();
 
     if (!mEncoder.init(info.codec, info.mtuSize)) return "failed to create Opus encoder";
+    mNoise.reset();
 
     std::string err = mPlayback.start(outputDevice);
     if (!err.empty()) return "output device: " + err;
@@ -80,6 +81,17 @@ void VoiceSession::onMicFrame(int16_t const* samples, size_t count) {
         pcm[i]  = static_cast<int16_t>(v);
         sumSq += double(v / 32768.0f) * double(v / 32768.0f);
     }
+    // Optional noise suppression runs before the level is measured, so the meter and voice activation
+    // see the cleaned signal (steady background noise no longer triggers transmission).
+    if (mSettings.noiseSuppression.load()) {
+        mNoise.process(pcm.data(), count, mSettings.noiseStrength.load());
+        sumSq = 0.0;
+        for (size_t i = 0; i < count; ++i) {
+            double v = double(pcm[i]) / 32768.0;
+            sumSq += v * v;
+        }
+    }
+
     float rms   = static_cast<float>(std::sqrt(sumSq / double(count)));
     float rmsDb = std::max(audio::SilenceFloorDb, 20.0f * std::log10(std::max(rms, 1e-6f)));
     mMicLevelDb = rmsDb;

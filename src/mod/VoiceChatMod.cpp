@@ -38,6 +38,8 @@ void VoiceChatMod::applyConfigToSession() {
     s.voiceThresholdDb = mConfig.voiceThresholdDb;
     s.micGain          = mConfig.micGain;
     s.outputVolume     = mConfig.outputVolume;
+    s.noiseSuppression = mConfig.noiseSuppression;
+    s.noiseStrength    = mConfig.noiseStrength;
     mSession.players().setStorage(getSelf().getConfigDir() / "player_volumes.txt");
 }
 
@@ -49,6 +51,8 @@ void VoiceChatMod::saveSettings() {
     mConfig.voiceThresholdDb = s.voiceThresholdDb.load();
     mConfig.micGain        = s.micGain.load();
     mConfig.outputVolume   = s.outputVolume.load();
+    mConfig.noiseSuppression = s.noiseSuppression.load();
+    mConfig.noiseStrength  = s.noiseStrength.load();
     auto path              = getSelf().getConfigDir() / "config.json";
     if (!ll::config::saveConfig(mConfig, path)) getSelf().getLogger().error("Failed to save config");
 }

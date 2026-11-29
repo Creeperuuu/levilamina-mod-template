@@ -14,7 +14,7 @@ Client-side voice chat mod for [LeviLauncher](https://github.com/LiteLDev) / Lev
 - [x] HUD icons (overlay window: mic / deafen / connection warning / who is speaking)
 - [x] Simple Voice Chat style GUI (settings + per-player volume sliders)
 - [ ] Group system
-- [ ] Noise suppression (optional)
+- [x] Noise suppression (optional; high-pass + adaptive noise gate, no extra dependency)
 
 ## Build
 
@@ -68,5 +68,7 @@ Press **G** in game (`guiKey`, a Windows virtual-key code; `0` disables it) to o
 
 - **Settings tab**: connection status with Connect/Disconnect (uses `connection` from `config.json`), live microphone level meter (with the threshold marker for voice activation), microphone mute, deafen ("Voice chat: Disabled"), activation mode (push-to-talk / voice), push-to-talk key rebinding (click, then press a key), microphone amplification (0-400 %), voice volume (0-200 %) and the voice activation threshold. Activation, key, amplification, volume and threshold are saved back to `config.json` automatically.
 - **Players tab**: every player heard this session with a volume slider (0-200 %) and a local Mute button, saved to `player_volumes.txt`. Scroll with the mouse wheel.
+
+Noise suppression (`noiseSuppression`, `noiseStrength` 0-1, also in the GUI) is a ~90 Hz high-pass plus an adaptive noise gate: it tracks the background noise floor and attenuates frames that are not clearly above it (up to ~10-35 dB depending on strength). It is not a spectral denoiser, so noise that is present while you are talking is not removed. Because it runs before voice-activation level detection, steady background noise no longer triggers transmission.
 
 Extra config: `guiKey`, `muteKey` (optional microphone-mute hotkey, `0` = off) and `guiScale`. Caveat: these hotkeys are polled globally while the game is focused, so they also fire when you type that letter into the chat; rebind them to something you do not type (e.g. F8 = 119) if that bothers you.

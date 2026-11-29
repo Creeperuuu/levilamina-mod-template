@@ -54,9 +54,11 @@ private:
         BtnActivation,
         BtnPttKey,
         BtnConnect,
+        BtnNoise,
         SliderGain,
         SliderOutput,
         SliderThreshold,
+        SliderNoise,
         SliderPlayer,
         BtnPlayerMute,
     };

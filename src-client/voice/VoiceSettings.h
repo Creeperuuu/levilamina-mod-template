@@ -13,6 +13,8 @@ struct VoiceSettings {
     std::atomic<float> voiceThresholdDb{-45.0f}; // voice activation threshold
     std::atomic<float> micGain{1.0f};            // linear 0..4
     std::atomic<float> outputVolume{1.0f};       // linear 0..2
+    std::atomic<bool>  noiseSuppression{false};  // high-pass + adaptive noise gate on the microphone
+    std::atomic<float> noiseStrength{0.6f};      // 0..1, maximum attenuation of the gate
     std::atomic<bool>  micMuted{false};
     std::atomic<bool>  deafened{false};
 };

@@ -22,6 +22,9 @@ struct Config {
     float       micGain      = 1.0f; // linear, 0..4
     float       outputVolume = 1.0f; // linear, 0..2
 
+    bool        noiseSuppression = false; // high-pass filter + adaptive noise gate
+    float       noiseStrength    = 0.6f;  // 0..1
+
     // ---- Activation ------------------------------------------------------------------------
     std::string activation       = "ptt"; // "ptt" or "voice"
     int         pttKey           = 86;    // virtual-key code, 86 = 'V'
