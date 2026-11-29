@@ -44,6 +44,7 @@ std::string VoiceSession::connect(
     }
 
     mPlayers.load();
+    mActive   = true;
     mMixerRun = true;
     mMixer    = std::thread([this] { mixerLoop(); });
 
@@ -56,6 +57,7 @@ std::string VoiceSession::connect(
 }
 
 void VoiceSession::disconnect() {
+    mActive = false;
     mMic.stop();
     if (mTransmitting.exchange(false)) mClient.sendMic(nullptr, 0, false);
     mClient.disconnect();

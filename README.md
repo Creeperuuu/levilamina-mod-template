@@ -11,7 +11,7 @@ Client-side voice chat mod for [LeviLauncher](https://github.com/LiteLDev) / Lev
 - [x] Realtime microphone test (WASAPI capture/playback, level meter, loopback)
 - [x] Voice transport: Simple Voice Chat UDP protocol client (AES-GCM, Opus), connect via connection string
 - [x] Per-player volume adjustment (stored in `player_volumes.txt`; GUI sliders come with the GUI step)
-- [ ] HUD icons
+- [x] HUD icons (overlay window: mic / deafen / connection warning / who is speaking)
 - [ ] Simple Voice Chat style GUI
 - [ ] Group system
 - [ ] Noise suppression (optional)
@@ -53,3 +53,11 @@ Limitation: distance attenuation is not applied yet (the mod does not know playe
 Each remote speaker is decoded and mixed separately, so every player has their own volume (0-200 %) and a local mute.
 Settings are saved in `mods/levi-voicechat/player_volumes.txt`, one player per line:
 `<uuid> <volume 0..2> <muted 0|1> [name]`. Players you have heard this session are listed by short UUID until a name source is connected.
+
+## HUD
+
+A transparent, click-through overlay window follows the game window while voice chat is active
+(it does not hook the renderer). It shows the microphone state (green while transmitting, slashed when muted),
+deafen, a connection warning, and a list of players who are speaking. Configure with `hudEnabled`, `hudPosition`
+(`top-left`, `top-right`, `bottom-left`, `bottom-right`), `hudScale`, `hudShowSpeakers`.
+It works with borderless/windowed fullscreen; exclusive fullscreen may hide it.

@@ -5,6 +5,7 @@
 
 #include "Config.h"
 #include "audio/MicTest.h"
+#include "ui/HudOverlay.h"
 #include "voice/VoiceSession.h"
 #include "ll/api/mod/NativeMod.h"
 
@@ -43,6 +44,7 @@ private:
     Config              mConfig;
     audio::MicTest      mMicTest;
     voice::VoiceSession mSession;
+    ui::HudOverlay      mHud;
     std::thread         mMeterThread;
     std::atomic<bool>   mMeterRun{false};
 };

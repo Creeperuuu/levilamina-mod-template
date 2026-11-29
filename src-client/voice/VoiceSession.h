@@ -36,6 +36,7 @@ public:
     void onState(net::VoiceClient::StateCallback cb) { mClient.onState(std::move(cb)); }
 
     net::VoiceState state() const { return mClient.state(); }
+    bool            active() const { return mActive.load(); }
     bool            transmitting() const { return mTransmitting.load(); }
     float           micLevelDb() const { return mMicLevelDb.load(); }
     net::ConnectionInfo const& connectionInfo() const { return mClient.info(); }
@@ -65,6 +66,7 @@ private:
 
     std::thread        mMixer;
     std::atomic<bool>  mMixerRun{false};
+    std::atomic<bool>  mActive{false};
     std::atomic<bool>  mTransmitting{false};
     std::atomic<float> mMicLevelDb{-90.0f};
     int64_t            mHoldUntilMs = 0; // capture thread only

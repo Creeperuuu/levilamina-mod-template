@@ -67,6 +67,13 @@ bool VoiceChatMod::enable() {
     for (auto const& d : audio::listAudioDevices(eRender))
         log.info("[output] {}{} | id: {}", d.name, d.isDefault ? " (default)" : "", audio::wideToUtf8(d.id));
 
+    ui::HudConfig hud;
+    hud.enabled      = mConfig.hudEnabled;
+    hud.position     = mConfig.hudPosition;
+    hud.scale        = mConfig.hudScale;
+    hud.showSpeakers = mConfig.hudShowSpeakers;
+    mHud.start(&mSession, hud);
+
     if (mConfig.autoConnect && !mConfig.connection.empty()) {
         auto err = connectVoice(mConfig.connection);
         if (!err.empty()) log.error("Voice connect: {}", err);
@@ -111,6 +118,7 @@ bool VoiceChatMod::disable() {
     getSelf().getLogger().debug("Disabling...");
     stopMicTest();
     disconnectVoice();
+    mHud.stop();
     return true;
 }
 

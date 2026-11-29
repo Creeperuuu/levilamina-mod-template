@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- HUD overlay icons: microphone/transmit state, deafen, connection warning, speaking players.
 - Per-player volume and local mute (PlayerRegistry), persisted to `player_volumes.txt`.
 - Simple Voice Chat UDP protocol client (AES-128-GCM via BCrypt, Opus via libopus), push-to-talk / voice activation, per-speaker decoding and mixing.
 - WASAPI microphone capture and playback (48 kHz mono 16-bit, 20 ms frames), realtime mic test with level meter and loopback, device listing and config.

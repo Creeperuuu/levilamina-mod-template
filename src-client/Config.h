@@ -27,6 +27,12 @@ struct Config {
     int         pttKey           = 86;    // virtual-key code, 86 = 'V'
     float       voiceThresholdDb = -45.0f;
 
+    // ---- HUD overlay -------------------------------------------------------------------------
+    bool        hudEnabled      = true;
+    std::string hudPosition     = "bottom-left"; // top-left, top-right, bottom-left, bottom-right
+    float       hudScale        = 1.0f;
+    bool        hudShowSpeakers = true;
+
     // ---- Realtime mic test (temporary trigger until the GUI exists) ----------------------------
     bool micTestOnStart  = false;
     int  micTestSeconds  = 10;
