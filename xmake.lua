@@ -50,6 +50,6 @@ target("levi-voicechat")
     add_files("src/**.cpp")
     add_includedirs("src")
     -- Client-only mod: Windows x64, LeviLauncher / LeviLamina client build.
-    add_syslinks("ole32", "uuid", "ws2_32", "bcrypt")
+    add_syslinks("ole32", "uuid", "ws2_32", "bcrypt", "gdi32", "user32")
     add_includedirs("src-client")
     add_files("src-client/**.cpp")
