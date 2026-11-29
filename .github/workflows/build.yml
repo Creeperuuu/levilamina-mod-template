@@ -36,8 +36,21 @@ jobs:
       - run: |
           xmake f -a x64 -m release -p windows -v --target_type=${{ matrix.target_type }} -y
 
-      - run: |
-          xmake -v -y
+      - name: Build
+        shell: pwsh
+        run: |
+          xmake -v -y 2>&1 | Tee-Object -FilePath build.log
+          exit $LASTEXITCODE
+
+      # Surfaces the first compiler/linker errors as a job annotation so a failed build can be
+      # diagnosed without downloading the full log.
+      - name: Report build errors
+        if: failure()
+        shell: pwsh
+        run: |
+          $hits = @(Select-String -Path build.log -Pattern 'error|fatal|undefined|cannot|unresolved' | Select-Object -First 25 | ForEach-Object { $t = $_.Line.Trim(); if ($t.Length -gt 400) { $t = $t.Substring(0, 400) }; $t })
+          $msg = ($hits -join '%0A') -replace '%(?!0A)', '%25'
+          Write-Host "::error title=Build errors::$msg"
 
       - uses: actions/upload-artifact@v7
         with:
