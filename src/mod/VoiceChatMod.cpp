@@ -43,6 +43,7 @@ std::string VoiceChatMod::connectVoice(std::string const& connection) {
     s.voiceThresholdDb = mConfig.voiceThresholdDb;
     s.micGain          = mConfig.micGain;
     s.outputVolume     = mConfig.outputVolume;
+    mSession.players().setStorage(getSelf().getConfigDir() / "player_volumes.txt");
 
     return mSession.connect(
         info, mConfig.voiceHost, audio::utf8ToWide(mConfig.inputDevice), audio::utf8ToWide(mConfig.outputDevice)

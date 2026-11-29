@@ -43,6 +43,7 @@ std::string VoiceSession::connect(
         return err;
     }
 
+    mPlayers.load();
     mMixerRun = true;
     mMixer    = std::thread([this] { mixerLoop(); });
 
@@ -61,6 +62,7 @@ void VoiceSession::disconnect() {
     mMixerRun = false;
     if (mMixer.joinable()) mMixer.join();
     mPlayback.stop();
+    mPlayers.save();
     std::lock_guard<std::mutex> l(mSpeakersMutex);
     mSpeakers.clear();
 }
@@ -115,6 +117,7 @@ void VoiceSession::onSound(net::SoundEvent&& ev) {
         }
     }
     Speaker& sp   = *slot;
+    sp.id           = ev.sender;
     sp.lastPacketMs = nowMs();
     if (ev.opus.empty()) { // sender stopped talking; let the queue drain, then reset
         sp.decoder.reset();
@@ -123,6 +126,7 @@ void VoiceSession::onSound(net::SoundEvent&& ev) {
     std::array<int16_t, audio::FrameSamples> frame{};
     int n = sp.decoder.decode(ev.opus.data(), static_cast<int>(ev.opus.size()), frame.data());
     if (n != static_cast<int>(audio::FrameSamples)) return;
+    mPlayers.markSpeaking(ev.sender, ev.group);
     sp.queue.push_back(frame);
     while (sp.queue.size() > 15) sp.queue.pop_front(); // cap latency at ~300 ms
 }
@@ -155,8 +159,10 @@ void VoiceSession::mixerLoop() {
                     if (sp.queue.empty()) {
                         sp.playing = false;
                     } else {
-                        auto const& f = sp.queue.front();
-                        for (size_t i = 0; i < f.size(); ++i) mix[i] += f[i];
+                        auto const& f   = sp.queue.front();
+                        float       vol = mPlayers.effectiveVolume(sp.id); // per-player volume / local mute
+                        if (vol > 0.0f)
+                            for (size_t i = 0; i < f.size(); ++i) mix[i] += static_cast<int32_t>(f[i] * vol);
                         sp.queue.pop_front();
                         any = true;
                     }

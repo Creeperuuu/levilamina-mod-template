@@ -10,7 +10,7 @@ Client-side voice chat mod for [LeviLauncher](https://github.com/LiteLDev) / Lev
 - [x] Project scaffold and build workflow
 - [x] Realtime microphone test (WASAPI capture/playback, level meter, loopback)
 - [x] Voice transport: Simple Voice Chat UDP protocol client (AES-GCM, Opus), connect via connection string
-- [ ] Per-player volume adjustment
+- [x] Per-player volume adjustment (stored in `player_volumes.txt`; GUI sliders come with the GUI step)
 - [ ] HUD icons
 - [ ] Simple Voice Chat style GUI
 - [ ] Group system
@@ -47,3 +47,9 @@ SVC servers hand out the per-player secret through a Java plugin message that Be
 If the payload carries no voice host, set `"voiceHost"` to the server's address.
 Push-to-talk defaults to `V` (`pttKey` is a Windows virtual-key code); `"activation": "voice"` switches to voice activation.
 Limitation: distance attenuation is not applied yet (the mod does not know player positions).
+
+## Per-player volume
+
+Each remote speaker is decoded and mixed separately, so every player has their own volume (0-200 %) and a local mute.
+Settings are saved in `mods/levi-voicechat/player_volumes.txt`, one player per line:
+`<uuid> <volume 0..2> <muted 0|1> [name]`. Players you have heard this session are listed by short UUID until a name source is connected.

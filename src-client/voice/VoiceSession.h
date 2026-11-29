@@ -14,6 +14,7 @@
 #include "audio/MicCapture.h"
 #include "audio/OpusCodec.h"
 #include "net/VoiceClient.h"
+#include "voice/PlayerRegistry.h"
 #include "voice/VoiceSettings.h"
 
 namespace levi_voicechat::voice {
@@ -24,7 +25,8 @@ public:
     VoiceSession();
     ~VoiceSession() { disconnect(); }
 
-    VoiceSettings& settings() { return mSettings; }
+    VoiceSettings&  settings() { return mSettings; }
+    PlayerRegistry& players() { return mPlayers; }
 
     // Returns an empty string on success, else an error message.
     std::string connect(net::ConnectionInfo const& info, std::string const& fallbackHost,
@@ -40,6 +42,7 @@ public:
 
 private:
     struct Speaker {
+        net::Uuid                                                id;
         audio::OpusDec                                           decoder;
         std::deque<std::array<int16_t, audio::FrameSamples>>     queue;
         bool                                                     playing = false;
@@ -51,6 +54,7 @@ private:
     void mixerLoop();
 
     VoiceSettings                  mSettings;
+    PlayerRegistry                 mPlayers;
     net::VoiceClient               mClient;
     audio::MicCapture              mMic;
     audio::AudioPlayback           mPlayback;
