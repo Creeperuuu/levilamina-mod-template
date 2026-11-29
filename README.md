@@ -1,30 +1,31 @@
-# LeviLamina Mod Template
+# Levi VoiceChat
 
-> [!WARNING]
-> Remember to change the [LICENSE](LICENSE) file when you use this template
+Client-side voice chat mod for [LeviLauncher](https://github.com/LiteLDev) / LeviLamina (Minecraft Bedrock, **Windows x64 only**), modeled on Simple Voice Chat.
 
-Mod Template for LeviLamina
+> [!NOTE]
+> Work in progress, built one feature at a time.
 
-## Usage
+## Planned features
 
-For detailed instructions, see the [LeviLamina Documentation](https://docs.levimc.org/LeviLamina/developer_guides/tutorials/create_your_first_mod/)
+- [x] Project scaffold and build workflow
+- [ ] Realtime microphone test
+- [ ] Voice transport (manual connect for Java servers)
+- [ ] Per-player volume adjustment
+- [ ] HUD icons
+- [ ] Simple Voice Chat style GUI
+- [ ] Group system
+- [ ] Noise suppression (optional)
 
-1. Generate a new repository from this template
-2. Clone the new repository
-3. Change the mod name and the expected LeviLamina version in `xmake.lua`
-4. Update `lip.toml` (the [lip](https://github.com/LiteLDev/lip) package of your mod): set `id` to your repository path, `version` to the version you will release (the release tag without the leading `v`), `[info]`, the LeviLamina version ranges (the client entry depends on the bare LeviLamina id with a range above its last tooth.json release, 26.60.6; see the comment in `lip.toml`), the asset file names (the release workflow uploads `<repository name>-server-windows-x64.zip` and `<repository name>-client-windows-x64.zip`) and the mod directory (the target name in `xmake.lua`)
-5. Add your code.
-6. Run `xmake f -y -p windows -a x64 -m release` in the root of the repository
-7. Run `xmake` to build the mod.
+## Build
 
-After a successful build, you will find mod in `bin/`
+```
+xmake repo -u
+xmake f -y -p windows -a x64 -m release --target_type=client
+xmake
+```
 
-## Contributing
-
-Ask questions by creating an issue.
-
-PRs accepted.
+The built mod is in `bin/`.
 
 ## License
 
-CC0-1.0 © LeviMC(LiteLDev)
+CC0-1.0 (inherited from the LeviLamina mod template)

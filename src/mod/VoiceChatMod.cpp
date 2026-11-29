@@ -1,32 +1,32 @@
-#include "mod/MyMod.h"
+#include "mod/VoiceChatMod.h"
 
 #include "ll/api/mod/RegisterHelper.h"
 
-namespace my_mod {
+namespace levi_voicechat {
 
-MyMod& MyMod::getInstance() {
-    static MyMod instance;
+VoiceChatMod& VoiceChatMod::getInstance() {
+    static VoiceChatMod instance;
     return instance;
 }
 
-bool MyMod::load() {
+bool VoiceChatMod::load() {
     getSelf().getLogger().debug("Loading...");
     // Code for loading the mod goes here.
     return true;
 }
 
-bool MyMod::enable() {
+bool VoiceChatMod::enable() {
     getSelf().getLogger().debug("Enabling...");
     // Code for enabling the mod goes here.
     return true;
 }
 
-bool MyMod::disable() {
+bool VoiceChatMod::disable() {
     getSelf().getLogger().debug("Disabling...");
     // Code for disabling the mod goes here.
     return true;
 }
 
-} // namespace my_mod
+} // namespace levi_voicechat
 
-LL_REGISTER_MOD(my_mod::MyMod, my_mod::MyMod::getInstance());
+LL_REGISTER_MOD(levi_voicechat::VoiceChatMod, levi_voicechat::VoiceChatMod::getInstance());
