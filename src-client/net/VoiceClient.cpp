@@ -1,9 +1,11 @@
+// winsock2.h must come before anything that includes windows.h (net/Crypto.h does), otherwise the
+// old winsock.h definitions clash with it.
+#include <winsock2.h>
+#include <ws2tcpip.h>
+
 #include "net/VoiceClient.h"
 
 #include <algorithm>
-
-#include <winsock2.h>
-#include <ws2tcpip.h>
 
 #include "net/ByteStream.h"
 
