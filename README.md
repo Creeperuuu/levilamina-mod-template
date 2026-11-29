@@ -12,7 +12,7 @@ Client-side voice chat mod for [LeviLauncher](https://github.com/LiteLDev) / Lev
 - [x] Voice transport: Simple Voice Chat UDP protocol client (AES-GCM, Opus), connect via connection string
 - [x] Per-player volume adjustment (stored in `player_volumes.txt`; GUI sliders come with the GUI step)
 - [x] HUD icons (overlay window: mic / deafen / connection warning / who is speaking)
-- [ ] Simple Voice Chat style GUI
+- [x] Simple Voice Chat style GUI (settings + per-player volume sliders)
 - [ ] Group system
 - [ ] Noise suppression (optional)
 
@@ -61,3 +61,12 @@ A transparent, click-through overlay window follows the game window while voice 
 deafen, a connection warning, and a list of players who are speaking. Configure with `hudEnabled`, `hudPosition`
 (`top-left`, `top-right`, `bottom-left`, `bottom-right`), `hudScale`, `hudShowSpeakers`.
 It works with borderless/windowed fullscreen; exclusive fullscreen may hide it.
+
+## GUI
+
+Press **G** in game (`guiKey`, a Windows virtual-key code; `0` disables it) to open the voice chat window. It is a separate window centred over the game, like the HUD, so it does not hook the renderer. The game loses focus while it is open (the cursor is freed); **Esc** or **G** closes it and returns to the game. Drag the title bar to move it.
+
+- **Settings tab**: connection status with Connect/Disconnect (uses `connection` from `config.json`), live microphone level meter (with the threshold marker for voice activation), microphone mute, deafen ("Voice chat: Disabled"), activation mode (push-to-talk / voice), push-to-talk key rebinding (click, then press a key), microphone amplification (0-400 %), voice volume (0-200 %) and the voice activation threshold. Activation, key, amplification, volume and threshold are saved back to `config.json` automatically.
+- **Players tab**: every player heard this session with a volume slider (0-200 %) and a local Mute button, saved to `player_volumes.txt`. Scroll with the mouse wheel.
+
+Extra config: `guiKey`, `muteKey` (optional microphone-mute hotkey, `0` = off) and `guiScale`. Caveat: these hotkeys are polled globally while the game is focused, so they also fire when you type that letter into the chat; rebind them to something you do not type (e.g. F8 = 119) if that bothers you.

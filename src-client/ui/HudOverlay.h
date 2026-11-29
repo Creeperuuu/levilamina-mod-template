@@ -29,6 +29,8 @@ public:
     void start(voice::VoiceSession* session, HudConfig const& cfg);
     void stop();
     void setConfig(HudConfig const& cfg);
+    // While true the HUD no longer re-asserts its topmost position (used while the GUI is open).
+    void setYield(bool yield) { mYield = yield; }
 
 private:
     static LRESULT CALLBACK wndProc(HWND, UINT, WPARAM, LPARAM);
@@ -42,6 +44,7 @@ private:
     std::thread          mThread;
     std::atomic<HWND>    mHwnd{nullptr};
     std::atomic<bool>    mRun{false};
+    std::atomic<bool>    mYield{false};
     HWND                 mGame = nullptr;
 };
 

@@ -33,6 +33,13 @@ struct Config {
     float       hudScale        = 1.0f;
     bool        hudShowSpeakers = true;
 
+    // ---- GUI -----------------------------------------------------------------------------------------
+    // Virtual-key codes (https://learn.microsoft.com/windows/win32/inputdev/virtual-key-codes).
+    // 71 = 'G'. 0 disables the key. Note: the keys also fire while typing in the game's chat.
+    int   guiKey   = 71;  // opens/closes the voice chat GUI
+    int   muteKey  = 0;   // toggles the microphone mute (disabled by default)
+    float guiScale = 1.0f;
+
     // ---- Realtime mic test (temporary trigger until the GUI exists) ----------------------------
     bool micTestOnStart  = false;
     int  micTestSeconds  = 10;

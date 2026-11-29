@@ -29,13 +29,8 @@ bool VoiceChatMod::load() {
     return true;
 }
 
-std::string VoiceChatMod::connectVoice(std::string const& connection) {
-    net::ConnectionInfo info;
-    if (auto err = net::ConnectionInfo::fromConnectionString(connection, info); !err.empty()) return err;
-
-    // The mic test and the voice session cannot share the microphone.
-    stopMicTest();
-
+// Copies the persisted settings into the live session settings.
+void VoiceChatMod::applyConfigToSession() {
     auto& s = mSession.settings();
     s.activation       = mConfig.activation == "voice" ? static_cast<int>(voice::Activation::Voice)
                                                        : static_cast<int>(voice::Activation::PushToTalk);
@@ -44,6 +39,28 @@ std::string VoiceChatMod::connectVoice(std::string const& connection) {
     s.micGain          = mConfig.micGain;
     s.outputVolume     = mConfig.outputVolume;
     mSession.players().setStorage(getSelf().getConfigDir() / "player_volumes.txt");
+}
+
+// Called by the GUI after the user changed a persistent setting: write it back to config.json.
+void VoiceChatMod::saveSettings() {
+    auto& s                = mSession.settings();
+    mConfig.activation     = s.activation.load() == static_cast<int>(voice::Activation::Voice) ? "voice" : "ptt";
+    mConfig.pttKey         = s.pttKey.load();
+    mConfig.voiceThresholdDb = s.voiceThresholdDb.load();
+    mConfig.micGain        = s.micGain.load();
+    mConfig.outputVolume   = s.outputVolume.load();
+    auto path              = getSelf().getConfigDir() / "config.json";
+    if (!ll::config::saveConfig(mConfig, path)) getSelf().getLogger().error("Failed to save config");
+}
+
+std::string VoiceChatMod::connectVoice(std::string const& connection) {
+    net::ConnectionInfo info;
+    if (auto err = net::ConnectionInfo::fromConnectionString(connection, info); !err.empty()) return err;
+
+    // The mic test and the voice session cannot share the microphone.
+    stopMicTest();
+
+    applyConfigToSession();
 
     return mSession.connect(
         info, mConfig.voiceHost, audio::utf8ToWide(mConfig.inputDevice), audio::utf8ToWide(mConfig.outputDevice)
@@ -73,6 +90,21 @@ bool VoiceChatMod::enable() {
     hud.scale        = mConfig.hudScale;
     hud.showSpeakers = mConfig.hudShowSpeakers;
     mHud.start(&mSession, hud);
+
+    applyConfigToSession(); // so the GUI shows (and edits) the saved settings before connecting
+    ui::GuiConfig gui;
+    gui.toggleKey = mConfig.guiKey;
+    gui.muteKey   = mConfig.muteKey;
+    gui.scale     = mConfig.guiScale;
+    ui::GuiCallbacks cb;
+    cb.settingsChanged = [this] { saveSettings(); };
+    cb.connect         = [this]() -> std::string {
+        if (mConfig.connection.empty()) return "No connection string in config.json (see README).";
+        return connectVoice(mConfig.connection);
+    };
+    cb.disconnect   = [this] { disconnectVoice(); };
+    cb.openChanged  = [this](bool open) { mHud.setYield(open); };
+    mGui.start(&mSession, gui, std::move(cb));
 
     if (mConfig.autoConnect && !mConfig.connection.empty()) {
         auto err = connectVoice(mConfig.connection);
@@ -117,6 +149,7 @@ void VoiceChatMod::stopMicTest() {
 bool VoiceChatMod::disable() {
     getSelf().getLogger().debug("Disabling...");
     stopMicTest();
+    mGui.stop();
     disconnectVoice();
     mHud.stop();
     return true;

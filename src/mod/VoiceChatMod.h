@@ -6,6 +6,7 @@
 #include "Config.h"
 #include "audio/MicTest.h"
 #include "ui/HudOverlay.h"
+#include "ui/VoiceGui.h"
 #include "voice/VoiceSession.h"
 #include "ll/api/mod/NativeMod.h"
 
@@ -37,6 +38,8 @@ public:
     bool disable();
 
 private:
+    void applyConfigToSession();
+    void saveSettings();
     void runMicTestMeter();
     void stopMicTest();
 
@@ -45,6 +48,7 @@ private:
     audio::MicTest      mMicTest;
     voice::VoiceSession mSession;
     ui::HudOverlay      mHud;
+    ui::VoiceGui        mGui;
     std::thread         mMeterThread;
     std::atomic<bool>   mMeterRun{false};
 };

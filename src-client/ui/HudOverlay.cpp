@@ -5,6 +5,7 @@
 
 #include "net/VoiceClient.h"
 #include "ui/Draw.h"
+#include "ui/GameWindow.h"
 #include "voice/VoiceSession.h"
 
 namespace levi_voicechat::ui {
@@ -69,38 +70,7 @@ LRESULT CALLBACK HudOverlay::wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) 
     return DefWindowProcW(hwnd, msg, wp, lp);
 }
 
-HWND HudOverlay::findGameWindow() const {
-    struct Ctx {
-        HWND  best = nullptr;
-        long  bestArea = 0;
-        HWND  self;
-        DWORD pid;
-    } ctx;
-    ctx.self = mHwnd.load();
-    ctx.pid  = GetCurrentProcessId();
-    EnumWindows(
-        [](HWND h, LPARAM lp) -> BOOL {
-            auto* c = reinterpret_cast<Ctx*>(lp);
-            if (h == c->self || !IsWindowVisible(h) || GetWindow(h, GW_OWNER)) return TRUE;
-            DWORD pid = 0;
-            GetWindowThreadProcessId(h, &pid);
-            if (pid != c->pid) return TRUE;
-            wchar_t cls[64] = {};
-            GetClassNameW(h, cls, 64);
-            if (wcscmp(cls, ClassName) == 0) return TRUE;
-            RECT r;
-            if (!GetClientRect(h, &r)) return TRUE;
-            long area = long(r.right - r.left) * long(r.bottom - r.top);
-            if (area > c->bestArea) {
-                c->bestArea = area;
-                c->best     = h;
-            }
-            return TRUE;
-        },
-        reinterpret_cast<LPARAM>(&ctx)
-    );
-    return ctx.best;
-}
+HWND HudOverlay::findGameWindow() const { return ui::findGameWindow(); }
 
 void HudOverlay::threadMain() {
     HINSTANCE inst = GetModuleHandleW(nullptr);
@@ -157,7 +127,9 @@ void HudOverlay::tick() {
     POINT tl{0, 0};
     ClientToScreen(mGame, &tl);
     int w = cr.right - cr.left, h = cr.bottom - cr.top;
-    SetWindowPos(self, HWND_TOPMOST, tl.x, tl.y, w, h, SWP_NOACTIVATE | SWP_SHOWWINDOW);
+    UINT flags = SWP_NOACTIVATE | SWP_SHOWWINDOW;
+    if (mYield.load()) flags |= SWP_NOZORDER; // keep the GUI window above the HUD while it is open
+    SetWindowPos(self, HWND_TOPMOST, tl.x, tl.y, w, h, flags);
     InvalidateRect(self, nullptr, FALSE);
 }
 
