@@ -59,6 +59,7 @@ bool MusicMod::enable() {
         mConfig,
         [this] { saveConfig(); },
         getSelf().getDataDir() / "cache",
+        getSelf().getModDir(),
         [this](std::string const& line) { writeLog(line); }
     );
     if (auto err = mPlayer->start(); !err.empty()) writeLog("Audio output failed to start: " + err);

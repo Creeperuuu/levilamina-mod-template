@@ -52,8 +52,8 @@ void TaskQueue::run() {
 // ------------------------------------------------------------------------------------------
 // MusicPlayer
 // ------------------------------------------------------------------------------------------
-MusicPlayer::MusicPlayer(Config& cfg, std::function<void()> saveConfig, fs::path cacheDir, LogFn log)
-    : mCfg(cfg), mSaveConfig(std::move(saveConfig)), mCache(std::move(cacheDir)), mLog(std::move(log)) {
+MusicPlayer::MusicPlayer(Config& cfg, std::function<void()> saveConfig, fs::path cacheDir, fs::path modDir, LogFn log)
+    : mCfg(cfg), mSaveConfig(std::move(saveConfig)), mCache(std::move(cacheDir)), mModDir(std::move(modDir)), mLog(std::move(log)) {
     mRing.assign(audio::SampleRate * audio::Channels * RingSeconds, 0);
     mSpeed  = cfg.playbackSpeed;
     mVolume = cfg.volume;
@@ -193,7 +193,7 @@ void MusicPlayer::loadTrack(yt::TrackInfo t, uint64_t gen, std::shared_ptr<std::
 
     yt::TrackInfo  info = t;
     yt::StreamInfo stream;
-    std::string    err = yt::resolve(t.videoId, mCfg.ytdlpPath, info, stream);
+    std::string    err = yt::resolve(t.videoId, mCfg.ytdlpPath, mModDir.string(), info, stream);
     if (stale()) return;
     if (!err.empty()) return failTrack(gen, err);
     log("Resolved " + info.videoId + ": " + stream.mimeType + ", " + std::to_string(stream.contentLength) + " bytes");
@@ -274,10 +274,10 @@ void MusicPlayer::resolveAndAdd(std::string const& text, bool playNow) {
     if (!id.empty()) {
         yt::StreamInfo s;
         t.videoId = id;
-        err       = yt::resolve(id, mCfg.ytdlpPath, t, s);
+        err       = yt::resolve(id, mCfg.ytdlpPath, mModDir.string(), t, s);
     } else {
         std::vector<yt::TrackInfo> results;
-        err = yt::search(text, 1, results);
+        err = yt::search(text, 1, mCfg.ytdlpPath, mModDir.string(), results);
         if (err.empty()) t = results.front();
     }
 
@@ -333,7 +333,7 @@ void MusicPlayer::enqueueTrack(yt::TrackInfo const& t) {
 void MusicPlayer::search(std::string const& query, SearchCallback cb) {
     mNet.post([this, query, cb = std::move(cb)] {
         std::vector<yt::TrackInfo> res;
-        std::string                err = yt::search(query, 15, res);
+        std::string                err = yt::search(query, 15, mCfg.ytdlpPath, mModDir.string(), res);
         if (err.empty()) log("Search \"" + query + "\": " + std::to_string(res.size()) + " results");
         else log("Search \"" + query + "\" failed: " + err);
         if (cb) cb(std::move(res), err);

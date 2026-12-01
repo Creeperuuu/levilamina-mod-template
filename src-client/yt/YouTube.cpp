@@ -11,6 +11,8 @@
 
 #include <windows.h>
 
+#include <thread>
+
 #include "net/Http.h"
 
 namespace levi_music::yt {
@@ -193,45 +195,148 @@ std::string requestPlayer(ClientProfile const& p, std::string const& videoId, Tr
     return {};
 }
 
-// Optional fallback: ask yt-dlp for a direct URL (only if the user configured a path).
-std::string ytdlpResolve(std::string const& exe, std::string const& videoId, StreamInfo& stream) {
-    SECURITY_ATTRIBUTES sa{sizeof(sa), nullptr, TRUE};
-    HANDLE              rd = nullptr, wr = nullptr;
-    if (!CreatePipe(&rd, &wr, &sa, 0)) return "pipe failed";
-    SetHandleInformation(rd, HANDLE_FLAG_INHERIT, 0);
-
-    std::string cmd = "\"" + exe + "\" -f \"bestaudio[ext=m4a]/bestaudio\" -g --no-playlist \"https://www.youtube.com/watch?v=" + videoId + "\"";
-    STARTUPINFOA si{};
-    si.cb         = sizeof(si);
-    si.dwFlags    = STARTF_USESTDHANDLES | STARTF_USESHOWWINDOW;
-    si.wShowWindow = SW_HIDE;
-    si.hStdOutput = wr;
-    si.hStdError  = wr;
-    PROCESS_INFORMATION pi{};
-    BOOL                ok = CreateProcessA(nullptr, cmd.data(), nullptr, nullptr, TRUE, CREATE_NO_WINDOW, nullptr, nullptr, &si, &pi);
-    CloseHandle(wr);
-    if (!ok) {
-        CloseHandle(rd);
-        return "could not start yt-dlp";
+// ---- yt-dlp (primary resolver) ----------------------------------------------------------------
+// Current yt-dlp releases need an external JS runtime (Deno) to solve YouTube's challenges; it
+// is found automatically when it sits next to yt-dlp.exe, so the CI package bundles both.
+std::string findYtdlp(std::string const& configured, std::string const& modDir) {
+    auto exists = [](std::string const& p) {
+        if (p.empty()) return false;
+        DWORD a = GetFileAttributesA(p.c_str());
+        return a != INVALID_FILE_ATTRIBUTES && !(a & FILE_ATTRIBUTE_DIRECTORY);
+    };
+    if (exists(configured)) return configured;
+    if (!modDir.empty()) {
+        std::string p = modDir;
+        if (p.back() != '\\' && p.back() != '/') p += '\\';
+        p += "yt-dlp.exe";
+        if (exists(p)) return p;
     }
-    std::string out;
-    char        buf[4096];
-    DWORD       n = 0;
-    while (ReadFile(rd, buf, sizeof(buf), &n, nullptr) && n > 0) out.append(buf, n);
-    WaitForSingleObject(pi.hProcess, 30000);
+    char buf[MAX_PATH]{};
+    if (SearchPathA(nullptr, "yt-dlp.exe", nullptr, MAX_PATH, buf, nullptr) > 0) return buf;
+    return {};
+}
+
+struct YtdlpResult {
+    std::string out; // stdout (JSON)
+    std::string err; // stderr (diagnostics)
+};
+
+// Runs yt-dlp capturing stdout and stderr separately (mixing them would corrupt JSON). The
+// watchdog kills a hung run so the worker thread can never wedge.
+YtdlpResult runYtdlp(std::string const& exe, std::string const& args, int timeoutMs) {
+    YtdlpResult res;
+    SECURITY_ATTRIBUTES sa{sizeof(sa), nullptr, TRUE};
+    HANDLE outR = nullptr, outW = nullptr, errR = nullptr, errW = nullptr;
+    if (!CreatePipe(&outR, &outW, &sa, 0) || !CreatePipe(&errR, &errW, &sa, 0)) {
+        if (outR) CloseHandle(outR);
+        if (outW) CloseHandle(outW);
+        if (errR) CloseHandle(errR);
+        if (errW) CloseHandle(errW);
+        res.err = "pipe failed";
+        return res;
+    }
+    SetHandleInformation(outR, HANDLE_FLAG_INHERIT, 0);
+    SetHandleInformation(errR, HANDLE_FLAG_INHERIT, 0);
+
+    std::string cmd = "\"" + exe + "\" " + args;
+    STARTUPINFOA si{};
+    si.cb          = sizeof(si);
+    si.dwFlags     = STARTF_USESTDHANDLES | STARTF_USESHOWWINDOW;
+    si.wShowWindow = SW_HIDE;
+    si.hStdOutput  = outW;
+    si.hStdError   = errW;
+    PROCESS_INFORMATION pi{};
+    BOOL ok = CreateProcessA(nullptr, cmd.data(), nullptr, nullptr, TRUE, CREATE_NO_WINDOW, nullptr, nullptr, &si, &pi);
+    CloseHandle(outW);
+    CloseHandle(errW);
+    if (!ok) {
+        CloseHandle(outR);
+        CloseHandle(errR);
+        res.err = "could not start yt-dlp";
+        return res;
+    }
+
+    std::thread watchdog([&] {
+        if (WaitForSingleObject(pi.hProcess, (DWORD)timeoutMs) == WAIT_TIMEOUT) TerminateProcess(pi.hProcess, (UINT)-1);
+    });
+
+    auto drain = [&](HANDLE h, std::string& dst) {
+        char  buf[8192];
+        DWORD n = 0;
+        while (ReadFile(h, buf, sizeof(buf), &n, nullptr) && n > 0) dst.append(buf, n);
+    };
+    drain(outR, res.out);
+    drain(errR, res.err);
+
+    WaitForSingleObject(pi.hProcess, 5000);
+    watchdog.join();
     CloseHandle(pi.hProcess);
     CloseHandle(pi.hThread);
-    CloseHandle(rd);
+    CloseHandle(outR);
+    CloseHandle(errR);
+    return res;
+}
 
-    auto nl = out.find('\n');
-    std::string line = out.substr(0, nl);
-    while (!line.empty() && (line.back() == '\r' || line.back() == ' ')) line.pop_back();
-    if (line.rfind("http", 0) != 0) return "yt-dlp failed: " + out.substr(0, 200);
-    stream.url       = line;
-    stream.extension = "m4a";
-    stream.contentLength = 0; // unknown: single GET
-    stream.headers.clear();
+std::string ytdlpResolve(std::string const& exe, std::string const& videoId, TrackInfo& info, StreamInfo& stream) {
+    YtdlpResult r = runYtdlp(
+        exe,
+        "--dump-single-json -f \"bestaudio[ext=m4a]/bestaudio\" --no-playlist --no-warnings \"https://www.youtube.com/watch?v=" + videoId + "\"",
+        60000
+    );
+    json j = json::parse(r.out, nullptr, false);
+    if (j.is_discarded() || !j.is_object()) {
+        std::string msg = r.err.empty() ? "no output" : r.err;
+        if (msg.size() > 220) msg = msg.substr(msg.size() - 220); // the tail usually holds the actual error line
+        return "yt-dlp failed: " + msg;
+    }
+    auto jStr = [](json const& o, char const* k) -> std::string {
+        return o.contains(k) && o[k].is_string() ? o[k].get<std::string>() : std::string();
+    };
+    auto jNum = [](json const& o, char const* k) -> double {
+        return o.contains(k) && o[k].is_number() ? o[k].get<double>() : 0.0;
+    };
+    if (jStr(j, "url").empty()) return "yt-dlp: no downloadable stream in output";
+    stream.url       = jStr(j, "url");
+    std::string ext  = jStr(j, "ext");
+    stream.extension = ext == "mp4" ? "mp4" : "m4a";
+    stream.mimeType  = ext == "mp4" ? "video/mp4" : "audio/mp4";
+    if (j.contains("http_headers") && j["http_headers"].is_object() && jStr(j["http_headers"], "User-Agent").size() > 0)
+        stream.headers = "User-Agent: " + jStr(j["http_headers"], "User-Agent") + "\r\n";
+    stream.contentLength = (int64_t)jNum(j, "filesize");
+    if (!stream.contentLength) stream.contentLength = (int64_t)jNum(j, "filesize_approx");
+    if (info.title.empty()) info.title = jStr(j, "title");
+    if (info.author.empty()) info.author = jStr(j, "channel").empty() ? jStr(j, "uploader") : jStr(j, "channel");
+    if (!info.durationMs) info.durationMs = (int64_t)(jNum(j, "duration") * 1000.0);
+    info.videoId = videoId;
     return {};
+}
+
+std::string ytdlpSearch(std::string const& exe, std::string const& query, int maxResults, std::vector<TrackInfo>& out) {
+    YtdlpResult r = runYtdlp(
+        exe,
+        "--flat-playlist --dump-single-json --no-warnings \"ytsearch" + std::to_string(maxResults) + ":" + query + "\"",
+        45000
+    );
+    json j = json::parse(r.out, nullptr, false);
+    if (j.is_discarded() || !j.is_object()) {
+        std::string msg = r.err.empty() ? "no output" : r.err;
+        if (msg.size() > 160) msg = msg.substr(msg.size() - 160);
+        return "yt-dlp search failed: " + msg;
+    }
+    if (!j.contains("entries") || !j["entries"].is_array()) return "yt-dlp search: no entries";
+    for (auto const& e : j["entries"]) {
+        if (!e.is_object()) continue;
+        TrackInfo t;
+        t.videoId = e.contains("id") && e["id"].is_string() ? e["id"].get<std::string>() : std::string();
+        t.title   = e.contains("title") && e["title"].is_string() ? e["title"].get<std::string>() : std::string();
+        if (e.contains("uploader") && e["uploader"].is_string()) t.author = e["uploader"].get<std::string>();
+        else if (e.contains("channel") && e["channel"].is_string()) t.author = e["channel"].get<std::string>();
+        t.durationMs = (int64_t)((e.contains("duration") && e["duration"].is_number() ? e["duration"].get<double>() : 0.0) * 1000.0);
+        if (t.videoId.empty() || t.title.empty()) continue;
+        out.push_back(std::move(t));
+        if ((int)out.size() >= maxResults) break;
+    }
+    return out.empty() ? "yt-dlp search: no results" : std::string();
 }
 
 } // namespace
@@ -258,7 +363,7 @@ std::string parseVideoId(std::string const& textIn) {
     return {};
 }
 
-std::string search(std::string const& query, int maxResults, std::vector<TrackInfo>& out) {
+std::string innertubeSearch(std::string const& query, int maxResults, std::vector<TrackInfo>& out) {
     out.clear();
     json body = {
         {"context", {{"client", {{"clientName", "WEB"}, {"clientVersion", "2.20250925.01.00"}, {"hl", "en"}, {"gl", "US"}}}}},
@@ -291,7 +396,31 @@ std::string search(std::string const& query, int maxResults, std::vector<TrackIn
     return out.empty() ? "no results" : std::string();
 }
 
-std::string resolve(std::string const& videoId, std::string const& ytdlpFallback, TrackInfo& info, StreamInfo& stream) {
+std::string search(
+    std::string const& query, int maxResults, std::string const& ytdlpCfg, std::string const& modDir, std::vector<TrackInfo>& out
+) {
+    // The InnerTube WEB search client is fast and still works; yt-dlp (flat playlist) takes over
+    // when it breaks. Both block; callers run this on a worker thread.
+    std::string err = innertubeSearch(query, maxResults, out);
+    if (err.empty() && !out.empty()) return {};
+
+    std::string exe = findYtdlp(ytdlpCfg, modDir);
+    if (exe.empty()) return err;
+
+    std::vector<TrackInfo> viaYtdlp;
+    std::string            err2 = ytdlpSearch(exe, query, maxResults, viaYtdlp);
+    if (!viaYtdlp.empty()) {
+        out = std::move(viaYtdlp);
+        return {};
+    }
+    if (err.empty()) err = err2;
+    else if (!err2.empty()) err += "; " + err2;
+    return err;
+}
+
+std::string resolve(
+    std::string const& videoId, std::string const& ytdlpCfg, std::string const& modDir, TrackInfo& info, StreamInfo& stream
+) {
     {
         std::lock_guard<std::mutex> l(gCacheMutex);
         auto it = gCache.find(videoId);
@@ -303,7 +432,24 @@ std::string resolve(std::string const& videoId, std::string const& ytdlpFallback
         }
     }
 
+    // yt-dlp first: its client handling tracks YouTube's churn, while the InnerTube profiles
+    // below keep breaking and are only a fallback for machines without yt-dlp.
     std::string errors;
+    std::string exe = findYtdlp(ytdlpCfg, modDir);
+    if (!exe.empty()) {
+        TrackInfo  i = info;
+        StreamInfo s;
+        std::string err = ytdlpResolve(exe, videoId, i, s);
+        if (err.empty()) {
+            info   = i;
+            stream = s;
+            std::lock_guard<std::mutex> l(gCacheMutex);
+            gCache[videoId] = {info, stream, std::chrono::steady_clock::now()};
+            return {};
+        }
+        errors = "yt-dlp: " + err;
+    }
+
     for (auto const& p : Profiles) {
         TrackInfo  i = info;
         StreamInfo s;
@@ -318,15 +464,7 @@ std::string resolve(std::string const& videoId, std::string const& ytdlpFallback
         if (!errors.empty()) errors += "; ";
         errors += err;
     }
-    if (!ytdlpFallback.empty()) {
-        StreamInfo s;
-        std::string err = ytdlpResolve(ytdlpFallback, videoId, s);
-        if (err.empty()) {
-            stream = s;
-            return {};
-        }
-        errors += "; " + err;
-    }
+    if (exe.empty()) errors += "; yt-dlp.exe not found (checked the configured path, the mod directory and PATH)";
     return errors;
 }
 

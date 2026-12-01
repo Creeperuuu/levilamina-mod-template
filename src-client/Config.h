@@ -16,7 +16,9 @@ struct Config {
     // Output device ID (see the Settings tab). Empty = system default.
     std::string outputDevice;
 
-    // Optional: path to yt-dlp.exe. Only used if the built-in YouTube resolver fails. Empty = never use it.
+    // Path to yt-dlp.exe (optional). Empty = auto-detect: next to the mod DLL (the CI package
+    // bundles yt-dlp.exe + deno.exe there), then PATH. yt-dlp is the primary resolver; the
+    // built-in YouTube clients are only a fallback.
     std::string ytdlpPath;
 
     // ---- Hotkeys (Windows virtual-key codes, 0 = disabled) --------------------------------------

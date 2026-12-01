@@ -59,7 +59,7 @@ public:
     using LogFn = std::function<void(std::string const&)>;
     using SearchCallback = std::function<void(std::vector<yt::TrackInfo>, std::string error)>;
 
-    MusicPlayer(Config& cfg, std::function<void()> saveConfig, std::filesystem::path cacheDir, LogFn log);
+    MusicPlayer(Config& cfg, std::function<void()> saveConfig, std::filesystem::path cacheDir, std::filesystem::path modDir, LogFn log);
     ~MusicPlayer() { shutdown(); }
 
     std::string start(); // opens the output device; returns an error message or ""
@@ -109,6 +109,7 @@ private:
     Config&                     mCfg;
     std::function<void()>       mSaveConfig;
     std::filesystem::path       mCache;
+    std::filesystem::path       mModDir;
     LogFn                       mLog;
 
     // --- queue/state (mMutex) ---

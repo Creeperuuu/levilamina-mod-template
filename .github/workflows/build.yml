@@ -48,6 +48,18 @@ jobs:
           set -o pipefail
           xmake -v -y 2>&1 | tee build.log
 
+      # Bundle yt-dlp + Deno (the JS runtime current yt-dlp needs for YouTube) next to the mod
+      # DLL: the resolver looks for yt-dlp.exe in the mod directory first.
+      - name: Bundle yt-dlp
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path "bin/levi-music" | Out-Null
+          Invoke-WebRequest -Uri "https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp.exe" -OutFile "bin/levi-music/yt-dlp.exe"
+          Invoke-WebRequest -Uri "https://github.com/denoland/deno/releases/latest/download/deno-x86_64-pc-windows-msvc.zip" -OutFile "$env:RUNNER_TEMP/deno.zip"
+          Expand-Archive "$env:RUNNER_TEMP/deno.zip" -DestinationPath "$env:RUNNER_TEMP/deno"
+          Copy-Item "$env:RUNNER_TEMP/deno/deno.exe" "bin/levi-music/deno.exe"
+          Get-ChildItem "bin/levi-music" | Select-Object Name, Length
+
       # On failure, attach the error lines to the commit so they can be read without downloading logs.
       - name: Report build errors on the commit
         if: failure()

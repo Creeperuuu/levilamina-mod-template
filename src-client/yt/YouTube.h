@@ -25,12 +25,19 @@ struct StreamInfo {
 // Returns an empty string if the text is not a recognisable video reference.
 std::string parseVideoId(std::string const& text);
 
-// Talks to YouTube's InnerTube API directly (no yt-dlp, no JVM). All calls block; run them on a worker thread.
-// Each returns an empty string on success, else a human readable error.
-std::string search(std::string const& query, int maxResults, std::vector<TrackInfo>& out);
+// Resolves metadata and a directly downloadable audio stream for a video. yt-dlp is used first
+// (it is kept working against YouTube's churn), the built-in InnerTube client profiles are the
+// fallback. `ytdlpCfg` is the configured yt-dlp.exe path (empty = auto-detect next to the mod
+// DLL, then PATH); `modDir` is the mod directory that may bundle yt-dlp.exe.
+// All calls block; run them on a worker thread. Each returns an empty string on success.
+std::string resolve(
+    std::string const& videoId, std::string const& ytdlpCfg, std::string const& modDir, TrackInfo& info, StreamInfo& stream
+);
 
-// Resolves metadata and a directly downloadable audio stream for a video.
-// `ytdlpFallback` (optional path to yt-dlp.exe) is only used if native resolution fails.
-std::string resolve(std::string const& videoId, std::string const& ytdlpFallback, TrackInfo& info, StreamInfo& stream);
+// Search: the fast InnerTube WEB client first, yt-dlp (flat playlist) as the fallback when it
+// breaks. Returns an empty string on success, else a human readable error.
+std::string search(
+    std::string const& query, int maxResults, std::string const& ytdlpCfg, std::string const& modDir, std::vector<TrackInfo>& out
+);
 
 } // namespace levi_music::yt

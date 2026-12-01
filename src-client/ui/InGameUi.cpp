@@ -56,6 +56,29 @@ const ::mce::Color cDim(0.70f, 0.76f, 0.84f, 1.0f);
 
 std::atomic<int64_t> gGrabBlockedUntil{0};
 
+// The font used for this frame's text. Set once per frame from the game itself
+// (IMinecraftGame::getFontHandle), with the render context's debug font handle as fallback.
+// MinecraftUIRenderContext::drawDebugText silently renders nothing on some clients even though
+// rectangles drawn through the same context show up, so text goes through the regular
+// drawText(Font&, ...) path with a font taken from the game wherever possible.
+::Font* gFrameFont = nullptr;
+
+::Font* acquireFont(MinecraftUIRenderContext& ctx, ClientInstance* client) {
+    if (client) {
+        try {
+            auto&& handle = client->getMinecraftGame().getFontHandle();
+            if (handle.mDefaultFont) return handle.mDefaultFont.get();
+        } catch (...) {
+        }
+    }
+    try {
+        auto& dbg = ctx.mDebugTextFontHandle.get();
+        if (dbg.mDefaultFont) return dbg.mDefaultFont.get();
+    } catch (...) {
+    }
+    return nullptr;
+}
+
 int64_t toStamp(Clock::time_point t) noexcept { return t.time_since_epoch().count(); }
 Clock::time_point fromStamp(int64_t v) noexcept { return Clock::time_point(Clock::duration(v)); }
 
@@ -102,20 +125,8 @@ void drawText(
     ::TextMeasureData data{scale, 0.0f, true, false, false, ::ui::TextAlignment::Left};
     ::CaretMeasureData caret{0, false};
 
-    // Preferred path: the game's regular text renderer. drawDebugText stopped rendering text on
-    // some recent clients (rectangles drawn through the same context still show, but every
-    // drawDebugText call is silently dropped), so go through drawText(Font&, ...) with the font
-    // the context itself carries, and keep drawDebugText only as a fallback for a null font.
-    ::Font* font = nullptr;
-    try {
-        auto& handle = ctx.mDebugTextFontHandle.get();
-        if (handle.mDefaultFont) font = handle.mDefaultFont.get();
-    } catch (...) {
-        font = nullptr;
-    }
-
-    if (font) {
-        ctx.drawText(*font, makeArea(x, y, x + w, y + h, ox, oy), std::move(str), color, 1.0f, ::ui::TextAlignment::Left, data, caret);
+    if (gFrameFont) {
+        ctx.drawText(*gFrameFont, makeArea(x, y, x + w, y + h, ox, oy), std::move(str), color, 1.0f, ::ui::TextAlignment::Left, data, caret);
     } else {
         ctx.drawDebugText(makeArea(x, y, x + w, y + h, ox, oy), std::move(str), color, 1.0f, ::ui::TextAlignment::Left, data, caret);
     }
@@ -226,6 +237,11 @@ void InGameUi::start(MusicMod* mod) {
         ll::event::EventPriority::Low,
         self
     );
+    mBeforeListener = bus.emplaceListener<ll::event::render::BeforeUIRenderEvent>(
+        [this](ll::event::render::BeforeUIRenderEvent& ev) { onRenderBefore(ev); },
+        ll::event::EventPriority::Low,
+        self
+    );
     if (!mGrabHookInstalled) mGrabHookInstalled = (MusicUiGrabMouseHook::hook() == 0);
 }
 
@@ -235,13 +251,20 @@ void InGameUi::stop() {
     mOpenRequestedAt.store(0, std::memory_order_relaxed);
     mHotkeysHeld.store(0, std::memory_order_relaxed);
     gGrabBlockedUntil.store(0, std::memory_order_relaxed);
+    gFrameFont = nullptr;
+
+    // Reset the render-phase adaptation so a restart starts fresh.
+    drawInAfter   = true;
+    drawInBefore  = true;
+    mAfterStrikes = 0;
+    mAfterPost = mBeforePost = 0;
 
     if (mGrabHookInstalled) {
         try { MusicUiGrabMouseHook::unhook(); } catch (...) {}
         mGrabHookInstalled = false;
     }
     auto& bus = ll::event::EventBus::getInstance();
-    for (auto* l : {&mKeyListener, &mMouseListener, &mRenderListener}) {
+    for (auto* l : {&mKeyListener, &mMouseListener, &mRenderListener, &mBeforeListener}) {
         if (*l) {
             try { bus.removeListener(*l); } catch (...) {}
             l->reset();
@@ -340,6 +363,7 @@ void InGameUi::openNow(ClientInstance& client) noexcept {
     mLastFrameAt.store(toStamp(now), std::memory_order_relaxed);
     mCapturingKey = 0;
     mPrevLeftDown = true;
+    mDiagLogged   = false;
     {
         std::lock_guard<std::mutex> lock(mKeyMutex);
         mKeyQueue.clear();
@@ -435,9 +459,86 @@ void InGameUi::onRender(ll::event::render::AfterUIRenderEvent& ev) noexcept {
         float const sh = clip._y1 - clip._y0;
         if (!(sw > 0.f && sh > 0.f)) return;
 
-        drawPanel(ctx, ox, oy, sw, sh);
+        // If the text items queued by last frame's After-phase draw are still sitting in the
+        // queue now, the game never flushed them - on those builds queued text is flushed inside
+        // the HUD render, so drawing here is too late. Retire the After phase after a few
+        // strikes and let the Before phase (which draws before the render) take over.
+        size_t const queued = ctx.mTextToDraw.get().size();
+        if (drawInAfter && mAfterPost > 0) {
+            if (queued >= mAfterPost + 8) {
+                if (++mAfterStrikes >= 3) {
+                    drawInAfter = false;
+                    writeDiag("text queued after the HUD render never flushes on this client; drawing before the render instead");
+                }
+            } else {
+                mAfterStrikes = 0;
+            }
+        }
+        if (drawInAfter) {
+            drawFrame(ctx, ox, oy, sw, sh, client, false);
+            mAfterPost = ctx.mTextToDraw.get().size();
+        } else {
+            mAfterPost = 0;
+        }
     } catch (...) {
     }
+}
+
+void InGameUi::onRenderBefore(ll::event::render::BeforeUIRenderEvent& ev) noexcept {
+    try {
+        if (!mActive.load(std::memory_order_relaxed)) return;
+        if (ev.screenView().getScreenName() != "hud_screen") return;
+        auto            ref    = ll::service::getClientInstance();
+        ClientInstance* client = ref.has_value() ? &ref.value() : nullptr;
+        if (!client) return;
+
+        auto& ctx  = ev.uiRenderContext();
+        auto  clip = ctx.getFullClippingRectangle();
+        float const ox = clip._x0;
+        float const oy = clip._y0;
+        float const sw = clip._x1 - clip._x0;
+        float const sh = clip._y1 - clip._y0;
+        if (!(sw > 0.f && sh > 0.f)) return;
+
+        mBeforePre = ctx.mTextToDraw.get().size();
+        // If the last frame's Before-phase items are gone by now they were flushed somewhere -
+        // and while the After phase also works (no strikes) prefer it: its drawing lands on top
+        // of the HUD instead of underneath.
+        if (drawInBefore && drawInAfter && mBeforePost > 0 && mBeforePre < mBeforePost && mAfterStrikes == 0 && mAfterPost > 0) {
+            drawInBefore = false;
+            writeDiag("text flushes after the HUD render on this client; before-render drawing disabled (text was drawn twice)");
+        }
+        if (drawInBefore && mBeforePre <= 400) {
+            drawFrame(ctx, ox, oy, sw, sh, client, true);
+            mBeforePost = ctx.mTextToDraw.get().size();
+        } else {
+            mBeforePost = mBeforePre;
+        }
+    } catch (...) {
+    }
+}
+
+void InGameUi::drawFrame(MinecraftUIRenderContext& ctx, float ox, float oy, float sw, float sh, ClientInstance* client, bool before) {
+    gFrameFont = acquireFont(ctx, client);
+    if (!mDiagLogged) {
+        mDiagLogged = true;
+        std::string probe = "no font available";
+        if (gFrameFont) {
+            try {
+                probe = "font ok, getLineLength=" + std::to_string(ctx.getLineLength(*gFrameFont, "Levi Music", 0.85f, false));
+            } catch (...) {
+                probe = "font present but getLineLength threw";
+            }
+        }
+        writeDiag(probe + "; drawing " + (before ? "before" : "after") + " the HUD render; phase flags after="
+                + std::to_string(drawInAfter ? 1 : 0) + " before=" + std::to_string(drawInBefore ? 1 : 0));
+    }
+    drawPanel(ctx, ox, oy, sw, sh);
+    gFrameFont = nullptr;
+}
+
+void InGameUi::writeDiag(std::string const& line) {
+    if (mMod) mMod->writeLog("[ui] " + line);
 }
 
 // ---- immediate-mode widgets ----------------------------------------------------------------------
