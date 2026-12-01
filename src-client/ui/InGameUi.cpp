@@ -18,6 +18,7 @@
 #include <mc/client/game/IMinecraftGame.h>
 #include <mc/client/gui/CaretMeasureData.h>
 #include <mc/client/gui/Font.h>
+#include <mc/client/gui/FontRepository.h>
 #include <mc/client/gui/TextAlignment.h>
 #include <mc/client/gui/TextMeasureData.h>
 #include <mc/client/gui/screens/ScreenView.h>
@@ -66,8 +67,13 @@ std::atomic<int64_t> gGrabBlockedUntil{0};
 ::Font* acquireFont(MinecraftUIRenderContext& ctx, ClientInstance* client) {
     if (client) {
         try {
-            auto&& handle = client->getMinecraftGame().getFontHandle();
-            if (handle.mDefaultFont) return handle.mDefaultFont.get();
+            // The game's own font repository (IMinecraftGame::getFontRepository): prefer the UI
+            // font, fall back to the default font. Both live in FontRepository as FontHandles.
+            auto repo = client->getMinecraftGame().getFontRepository().get().get();
+            if (repo) {
+                if (repo->mUIFontHandle.mDefaultFont) return repo->mUIFontHandle.mDefaultFont.get();
+                if (repo->mFontHandle.mDefaultFont) return repo->mFontHandle.mDefaultFont.get();
+            }
         } catch (...) {
         }
     }
