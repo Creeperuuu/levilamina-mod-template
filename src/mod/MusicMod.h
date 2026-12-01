@@ -21,6 +21,10 @@ public:
     /// Persists the current config to config.json.
     void saveConfig();
 
+    /// Appends a line to LeviMusic.log in the mod's data directory (errors are visible even if
+    /// the in-game text cannot be read).
+    void writeLog(std::string const& line);
+
     /// @return True if the mod is loaded successfully.
     bool load();
 

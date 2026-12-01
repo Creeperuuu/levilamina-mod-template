@@ -78,15 +78,20 @@ struct ClientProfile {
     char const* contextJson;   // the "client" object (without hl/gl)
 };
 
-// Mobile clients return directly downloadable URLs (no signature/n-parameter deciphering needed).
-// IOS is tried first: Google has been breaking ANDROID_VR streams (the URLs resolve but the
-// files 404 on download), and every candidate is verified below before it is accepted.
+// Mobile/TV clients return directly downloadable URLs (no signature/n-parameter deciphering
+// needed). Profile set follows what still works without PO tokens (as of Dec 2026, tracked
+// against yt-dlp's defaults): ANDROID_VR started requiring GVS PO tokens in Aug 2026 and was
+// dropped; tv_samsung and visionos are yt-dlp's current defaults. Every candidate is verified
+// below before it is accepted, so a broken profile can never poison the cache.
 ClientProfile const Profiles[] = {
+    {"TVHTML5", "7", "5.20260707",
+     "Mozilla/5.0 (SMART-TV; Linux; Tizen 2.4.0) AppleWebKit/538.1 (KHTML, like Gecko) Version/2.4.0 TV Safari/538.1",
+     R"({"clientName":"TVHTML5","clientVersion":"5.20260707","deviceMake":"Samsung","deviceModel":"UKS9800","osName":"Tizen","osVersion":"2.4.0"})"},
+    {"VISIONOS", "101", "1.02",
+     "Mozilla/5.0 (Macintosh; Intel Mac OS X 15_7_3) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15",
+     R"({"clientName":"VISIONOS","clientVersion":"1.02","deviceMake":"Apple","deviceModel":"RealityDevice17,1","osName":"visionOS","osVersion":"26.5.23O471"})"},
     {"IOS", "5", "20.10.4", "com.google.ios.youtube/20.10.4 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)",
      R"({"clientName":"IOS","clientVersion":"20.10.4","deviceMake":"Apple","deviceModel":"iPhone16,2","osName":"iPhone","osVersion":"18.3.2.22D82"})"},
-    {"ANDROID_VR", "28", "1.60.19",
-     "com.google.android.apps.youtube.vr.oculus/1.60.19 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip",
-     R"({"clientName":"ANDROID_VR","clientVersion":"1.60.19","deviceMake":"Oculus","deviceModel":"Quest 3","androidSdkVersion":32,"osName":"Android","osVersion":"12L"})"},
 };
 
 struct Cached {

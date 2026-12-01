@@ -17,6 +17,7 @@
 #include <mc/client/game/ClientInstance.h>
 #include <mc/client/game/IMinecraftGame.h>
 #include <mc/client/gui/CaretMeasureData.h>
+#include <mc/client/gui/Font.h>
 #include <mc/client/gui/TextAlignment.h>
 #include <mc/client/gui/TextMeasureData.h>
 #include <mc/client/gui/screens/ScreenView.h>
@@ -100,7 +101,24 @@ void drawText(
 ) {
     ::TextMeasureData data{scale, 0.0f, true, false, false, ::ui::TextAlignment::Left};
     ::CaretMeasureData caret{0, false};
-    ctx.drawDebugText(makeArea(x, y, x + w, y + h, ox, oy), std::move(str), color, 1.0f, ::ui::TextAlignment::Left, data, caret);
+
+    // Preferred path: the game's regular text renderer. drawDebugText stopped rendering text on
+    // some recent clients (rectangles drawn through the same context still show, but every
+    // drawDebugText call is silently dropped), so go through drawText(Font&, ...) with the font
+    // the context itself carries, and keep drawDebugText only as a fallback for a null font.
+    ::Font* font = nullptr;
+    try {
+        auto& handle = ctx.mDebugTextFontHandle;
+        font         = handle.mDefaultFont.get().get();
+    } catch (...) {
+        font = nullptr;
+    }
+
+    if (font) {
+        ctx.drawText(*font, makeArea(x, y, x + w, y + h, ox, oy), std::move(str), color, 1.0f, ::ui::TextAlignment::Left, data, caret);
+    } else {
+        ctx.drawDebugText(makeArea(x, y, x + w, y + h, ox, oy), std::move(str), color, 1.0f, ::ui::TextAlignment::Left, data, caret);
+    }
 }
 
 // ---- utf8 helpers ------------------------------------------------------------------------------
@@ -515,6 +533,7 @@ void InGameUi::drawPanel(MinecraftUIRenderContext& ctx, float ox, float oy, floa
         DWORD pid = 0;
         if (wnd) GetWindowThreadProcessId(wnd, &pid);
         if (wnd && pid == GetCurrentProcessId()) {
+            if (auto ref = ll::service::getClientInstance(); ref.has_value()) keepCursorVisible(ref.value(), Clock::now());
             POINT cur{};
             RECT  rc{};
             if (GetCursorPos(&cur) && ScreenToClient(wnd, &cur) && GetClientRect(wnd, &rc) && rc.right > 0 && rc.bottom > 0) {

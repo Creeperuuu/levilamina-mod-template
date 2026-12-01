@@ -60,7 +60,9 @@ MusicPlayer::MusicPlayer(Config& cfg, std::function<void()> saveConfig, fs::path
 }
 
 std::string MusicPlayer::start() {
-    audio::Decoder::startup();
+    // NOTE: no Media Foundation / COM init here on purpose - start() runs on the game's main
+    // thread and initialising COM apartments there can interfere with the game's own UI stack.
+    // MF is started per worker thread instead (see loadTrack / decodeLoop).
 
     // Drop cached audio older than a day.
     std::error_code ec;
@@ -99,7 +101,6 @@ void MusicPlayer::shutdown() {
         std::lock_guard<std::mutex> l(mDecMutex);
         mDecoder.close();
     }
-    audio::Decoder::shutdown();
 }
 
 // ---- state helpers -------------------------------------------------------------------------
@@ -176,7 +177,17 @@ void MusicPlayer::failTrack(uint64_t gen, std::string const& message) {
 }
 
 // ---- loading ---------------------------------------------------------------------------------
+namespace {
+// Balanced Media Foundation init for a worker thread. MF must be started on every thread that
+// touches it; the refcount pairs with audio::Decoder::shutdown() on scope exit.
+struct MfThreadGuard {
+    MfThreadGuard() { audio::Decoder::startup(); }
+    ~MfThreadGuard() { audio::Decoder::shutdown(); }
+};
+} // namespace
+
 void MusicPlayer::loadTrack(yt::TrackInfo t, uint64_t gen, std::shared_ptr<std::atomic<bool>> cancel) {
+    MfThreadGuard mf;
     auto stale = [&] { return cancel->load() || gen != mGen.load() || !mRun.load(); };
     if (stale()) return;
 
@@ -185,6 +196,7 @@ void MusicPlayer::loadTrack(yt::TrackInfo t, uint64_t gen, std::shared_ptr<std::
     std::string    err = yt::resolve(t.videoId, mCfg.ytdlpPath, info, stream);
     if (stale()) return;
     if (!err.empty()) return failTrack(gen, err);
+    log("Resolved " + info.videoId + ": " + stream.mimeType + ", " + std::to_string(stream.contentLength) + " bytes");
     {
         std::lock_guard<std::mutex> l(mMutex);
         if (gen != mGen.load()) return;
@@ -319,9 +331,11 @@ void MusicPlayer::enqueueTrack(yt::TrackInfo const& t) {
 }
 
 void MusicPlayer::search(std::string const& query, SearchCallback cb) {
-    mNet.post([query, cb = std::move(cb)] {
+    mNet.post([this, query, cb = std::move(cb)] {
         std::vector<yt::TrackInfo> res;
         std::string                err = yt::search(query, 15, res);
+        if (err.empty()) log("Search \"" + query + "\": " + std::to_string(res.size()) + " results");
+        else log("Search \"" + query + "\" failed: " + err);
         if (cb) cb(std::move(res), err);
     });
 }
