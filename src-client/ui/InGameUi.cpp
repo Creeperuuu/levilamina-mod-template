@@ -71,8 +71,8 @@ std::atomic<int64_t> gGrabBlockedUntil{0};
             // font, fall back to the default font. Both live in FontRepository as FontHandles.
             auto repo = client->getMinecraftGame().getFontRepository().get().get();
             if (repo) {
-                if (repo->mUIFontHandle.mDefaultFont) return repo->mUIFontHandle.mDefaultFont.get();
-                if (repo->mFontHandle.mDefaultFont) return repo->mFontHandle.mDefaultFont.get();
+                if (repo->mUIFontHandle.get().mDefaultFont) return repo->mUIFontHandle.get().mDefaultFont.get();
+                if (repo->mFontHandle.get().mDefaultFont) return repo->mFontHandle.get().mDefaultFont.get();
             }
         } catch (...) {
         }
