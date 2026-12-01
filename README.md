@@ -20,7 +20,7 @@ without the Simple Voice Chat integration.
 
 ## Usage
 
-Press **F8** in game to open the player window (`openKey` in `config.json`). Type or paste a YouTube link / search term and press **Play** or **Queue**.
+Press **F8** in game to open the in-game player panel (`openKey` in `config.json`). It renders on the HUD layer like a vanilla screen: the mouse is released while it is open and game input is captured. Type or paste a YouTube link / search term and press **Play** or **Queue**.
 
 Settings are stored in `mods/levi-music/config/config.json`.
 
@@ -30,7 +30,7 @@ Settings are stored in `mods/levi-music/config/config.json`.
 | --- | --- |
 | LavaPlayer + youtube-source, BASS decoder | InnerTube client + Windows Media Foundation |
 | Sent to voice chat | local playback only |
-| Minecraft screen and `/yt` commands | standalone window (F8), no chat commands |
+| Minecraft screen and `/yt` commands | in-game HUD panel (F8), no chat commands |
 | Playlists | single videos only |
 | Speed via BASS | built-in SOLA time-stretch |
 

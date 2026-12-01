@@ -79,12 +79,14 @@ struct ClientProfile {
 };
 
 // Mobile clients return directly downloadable URLs (no signature/n-parameter deciphering needed).
+// IOS is tried first: Google has been breaking ANDROID_VR streams (the URLs resolve but the
+// files 404 on download), and every candidate is verified below before it is accepted.
 ClientProfile const Profiles[] = {
+    {"IOS", "5", "20.10.4", "com.google.ios.youtube/20.10.4 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)",
+     R"({"clientName":"IOS","clientVersion":"20.10.4","deviceMake":"Apple","deviceModel":"iPhone16,2","osName":"iPhone","osVersion":"18.3.2.22D82"})"},
     {"ANDROID_VR", "28", "1.60.19",
      "com.google.android.apps.youtube.vr.oculus/1.60.19 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip",
      R"({"clientName":"ANDROID_VR","clientVersion":"1.60.19","deviceMake":"Oculus","deviceModel":"Quest 3","androidSdkVersion":32,"osName":"Android","osVersion":"12L"})"},
-    {"IOS", "5", "20.10.4", "com.google.ios.youtube/20.10.4 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)",
-     R"({"clientName":"IOS","clientVersion":"20.10.4","deviceMake":"Apple","deviceModel":"iPhone16,2","osName":"iPhone","osVersion":"18.3.2.22D82"})"},
 };
 
 struct Cached {
@@ -169,6 +171,19 @@ std::string requestPlayer(ClientProfile const& p, std::string const& videoId, Tr
         stream.contentLength = std::stoll(best->value("contentLength", "0"));
     } catch (...) {
         stream.contentLength = 0;
+    }
+
+    // Verify the URL actually serves data before accepting it. Broken client profiles resolve
+    // fine but 404 (or 403) on download; without this check the dead URL would be cached for
+    // 20 minutes and playback would fail even though another profile would have worked.
+    {
+        char const* sep  = stream.url.find('?') == std::string::npos ? "?" : "&";
+        auto probe = net::httpGet(stream.url + sep + "range=0-99", stream.headers);
+        if (!probe.error.empty()) return std::string(p.name) + ": probe request failed (" + probe.error + ")";
+        if (probe.status < 200 || probe.status >= 300 || probe.body.empty()) {
+            return std::string(p.name) + ": stream URL not downloadable (HTTP "
+                 + std::to_string(probe.status) + ")";
+        }
     }
     return {};
 }
