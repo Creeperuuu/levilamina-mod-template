@@ -108,8 +108,8 @@ void drawText(
     // the context itself carries, and keep drawDebugText only as a fallback for a null font.
     ::Font* font = nullptr;
     try {
-        auto& handle = ctx.mDebugTextFontHandle;
-        font         = handle.mDefaultFont.get().get();
+        auto& handle = ctx.mDebugTextFontHandle.get();
+        if (handle.mDefaultFont.get()) font = handle.mDefaultFont.get().get();
     } catch (...) {
         font = nullptr;
     }
