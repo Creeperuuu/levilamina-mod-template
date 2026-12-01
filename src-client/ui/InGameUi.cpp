@@ -270,7 +270,7 @@ void InGameUi::onKey(ll::event::KeyInputEvent& ev) noexcept {
             BYTE state[256]{};
             if (GetKeyboardState(state)) {
                 wchar_t buf[4]{};
-                int n = ToUnicodeEx(static_cast<UINT>(code), MapVirtualKeyW(static_cast<UINT>(code), MAPVK_VK_TO_VSC), state, buf, 4, 0);
+                int n = ToUnicodeEx(static_cast<UINT>(code), MapVirtualKeyW(static_cast<UINT>(code), MAPVK_VK_TO_VSC), state, buf, 4, 0, nullptr);
                 if (n >= 1 && buf[0] >= 32) {
                     std::lock_guard<std::mutex> lock(mKeyMutex);
                     if (mCharQueue.size() < 32) mCharQueue.push_back(buf[0]);
@@ -463,7 +463,7 @@ bool InGameUi::slider(UiFrame& f, Rect const& r, int id, float& v, float lo, flo
     float const t  = std::clamp((v - lo) / (hi - lo), 0.0f, 1.0f);
     float const kx = r.x0 + t * r.w();
     drawFill(f.ctx, r.x0, cy - 1.5f, kx, cy + 1.5f, f.ox, f.oy, cAccent);
-    drawFill(f.ctx, kx - 3.f, r.y0, kx + 3.f, r.y1, f.ox, f.oy, (mDragSlider == id || r.contains(f.mx, f.my)) ? ::mce::Color(1, 1, 1, 1) : ::mce::Color(0.85f, 0.87f, 0.9f, 1));
+    drawFill(f.ctx, kx - 3.f, r.y0, kx + 3.f, r.y1, f.ox, f.oy, (mDragSlider == id || r.contains(f.mx, f.my)) ? ::mce::Color(1.0f, 1.0f, 1.0f, 1.0f) : ::mce::Color(0.85f, 0.87f, 0.9f, 1.0f));
     return changed;
 }
 
@@ -492,7 +492,7 @@ void InGameUi::textField(UiFrame& f, Rect const& r, Field& fld, int id, std::str
     }
     if (focused && (GetTickCount64() / 500) % 2 == 0) {
         float const caretW = estW(s.substr(start, std::min(fld.caret, end) - start), 0.8f);
-        drawFill(f.ctx, r.x0 + 3.f + caretW, r.y0 + 2.f, r.x0 + 4.f + caretW, r.y1 - 2.f, f.ox, f.oy, ::mce::Color(1, 1, 1, 1));
+        drawFill(f.ctx, r.x0 + 3.f + caretW, r.y0 + 2.f, r.x0 + 4.f + caretW, r.y1 - 2.f, f.ox, f.oy, ::mce::Color(1.0f, 1.0f, 1.0f, 1.0f));
     }
 }
 
@@ -814,7 +814,7 @@ void InGameUi::drawSettingsTab(UiFrame& f, Rect const& area) {
         int idx = 0;
         for (size_t i = 0; i < mOutputs.size(); ++i)
             if (audio::wideToUtf8(mOutputs[i].id) == cfg.outputDevice) idx = static_cast<int>(i) + 1;
-        std::string name = idx == 0 ? "System default" : audio::wideToUtf8(mOutputs[static_cast<size_t>(idx) - 1].name);
+        std::string name = idx == 0 ? "System default" : mOutputs[static_cast<size_t>(idx) - 1].name;
         int const   n    = static_cast<int>(mOutputs.size()) + 1;
         bool        changed = false;
         if (button(f, Rect{x, y, x + 14.f, y + 16.f}, "<")) {
@@ -829,7 +829,7 @@ void InGameUi::drawSettingsTab(UiFrame& f, Rect const& area) {
             changed = true;
         }
         if (changed) {
-            cfg.outputDevice = idx == 0 ? std::string() : audio::wideToUtf8(mOutputs[static_cast<size_t>(idx) - 1].id);
+            cfg.outputDevice = idx == 0 ? std::string() : mOutputs[static_cast<size_t>(idx) - 1].name;
             mMod->saveConfig();
             player.restartOutput();
         }
