@@ -109,7 +109,7 @@ void drawText(
     ::Font* font = nullptr;
     try {
         auto& handle = ctx.mDebugTextFontHandle.get();
-        if (handle.mDefaultFont.get()) font = handle.mDefaultFont.get().get();
+        if (handle.mDefaultFont) font = handle.mDefaultFont.get();
     } catch (...) {
         font = nullptr;
     }
