@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <optional>
 
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
@@ -97,6 +98,26 @@ LL_TYPE_INSTANCE_HOOK(
 ) {
     if (toStamp(Clock::now()) < gGrabBlockedUntil.load(std::memory_order_relaxed)) return;
     origin();
+}
+
+// The panel itself, used by the flushText hook below.
+InGameUi* gPanelUi = nullptr;
+
+// Draws the panel right before the game consumes the queued UI text. On current clients text
+// queued outside the frame's UI pass (e.g. from the after-render event) is consumed without ever
+// rendering, while whatever sits in the queue when flushText runs is guaranteed to be drawn -
+// this is how the HUD's own text gets on screen.
+LL_TYPE_INSTANCE_HOOK(
+    MusicUiFlushTextHook,
+    ll::memory::HookPriority::Normal,
+    MinecraftUIRenderContext,
+    &MinecraftUIRenderContext::$flushText,
+    void,
+    float                                    deltaTime,
+    ::std::optional<float>                   obfuscateSwitchTime
+) {
+    if (gPanelUi) gPanelUi->flushDraw(*this);
+    origin(deltaTime, obfuscateSwitchTime);
 }
 
 ::RectangleArea makeArea(float x0, float y0, float x1, float y1, float ox, float oy) noexcept {
@@ -249,6 +270,12 @@ void InGameUi::start(MusicMod* mod) {
         self
     );
     if (!mGrabHookInstalled) mGrabHookInstalled = (MusicUiGrabMouseHook::hook() == 0);
+    if (!mFlushHookInstalled) {
+        mFlushHookInstalled = (MusicUiFlushTextHook::hook() == 0);
+        writeDiag(mFlushHookInstalled ? "flushText hook installed - the panel will draw at the game's text flush point"
+                                      : "flushText hook unavailable - falling back to after-render drawing (text may not show)");
+    }
+    gPanelUi = this;
 }
 
 void InGameUi::stop() {
@@ -258,16 +285,16 @@ void InGameUi::stop() {
     mHotkeysHeld.store(0, std::memory_order_relaxed);
     gGrabBlockedUntil.store(0, std::memory_order_relaxed);
     gFrameFont = nullptr;
-
-    // Reset the render-phase adaptation so a restart starts fresh.
-    drawInAfter   = true;
-    drawInBefore  = true;
-    mAfterStrikes = 0;
-    mAfterPost = mBeforePost = 0;
+    gPanelUi   = nullptr;
+    mFlushArm  = false;
 
     if (mGrabHookInstalled) {
         try { MusicUiGrabMouseHook::unhook(); } catch (...) {}
         mGrabHookInstalled = false;
+    }
+    if (mFlushHookInstalled) {
+        try { MusicUiFlushTextHook::unhook(); } catch (...) {}
+        mFlushHookInstalled = false;
     }
     auto& bus = ll::event::EventBus::getInstance();
     for (auto* l : {&mKeyListener, &mMouseListener, &mRenderListener, &mBeforeListener}) {
@@ -465,26 +492,10 @@ void InGameUi::onRender(ll::event::render::AfterUIRenderEvent& ev) noexcept {
         float const sh = clip._y1 - clip._y0;
         if (!(sw > 0.f && sh > 0.f)) return;
 
-        // If the text items queued by last frame's After-phase draw are still sitting in the
-        // queue now, the game never flushed them - on those builds queued text is flushed inside
-        // the HUD render, so drawing here is too late. Retire the After phase after a few
-        // strikes and let the Before phase (which draws before the render) take over.
-        size_t const queued = ctx.mTextToDraw.get().size();
-        if (drawInAfter && mAfterPost > 0) {
-            if (queued >= mAfterPost + 8) {
-                if (++mAfterStrikes >= 3) {
-                    drawInAfter = false;
-                    writeDiag("text queued after the HUD render never flushes on this client; drawing before the render instead");
-                }
-            } else {
-                mAfterStrikes = 0;
-            }
-        }
-        if (drawInAfter) {
-            drawFrame(ctx, ox, oy, sw, sh, client, false);
-            mAfterPost = ctx.mTextToDraw.get().size();
-        } else {
-            mAfterPost = 0;
+        // The flushText hook draws the panel at the game's text flush point (see flushDraw).
+        // Only draw here as a fallback while the hook has not drawn for a while.
+        if (now - mLastFlushDraw > std::chrono::milliseconds(200)) {
+            drawFrame(ctx, ox, oy, sw, sh, client);
         }
     } catch (...) {
     }
@@ -492,13 +503,33 @@ void InGameUi::onRender(ll::event::render::AfterUIRenderEvent& ev) noexcept {
 
 void InGameUi::onRenderBefore(ll::event::render::BeforeUIRenderEvent& ev) noexcept {
     try {
-        if (!mActive.load(std::memory_order_relaxed)) return;
-        if (ev.screenView().getScreenName() != "hud_screen") return;
+        // Keep the flush-point draw armed while the panel is open on the HUD in a world; the
+        // flushText hook checks this flag because it has no ScreenView to ask for a screen name.
+        mFlushArm = mActive.load(std::memory_order_relaxed) && ev.screenView().getScreenName() == "hud_screen";
+        if (!mFlushArm) return;
         auto            ref    = ll::service::getClientInstance();
         ClientInstance* client = ref.has_value() ? &ref.value() : nullptr;
-        if (!client) return;
+        if (!client || client->isShowingMenu() || client->isShowingPauseScreen()) mFlushArm = false;
+        if (mFlushArm && !(client->getLocalPlayer() != nullptr && client->getMinecraftGame().isInGame())) mFlushArm = false;
+    } catch (...) {
+        mFlushArm = false;
+    }
+}
 
-        auto& ctx  = ev.uiRenderContext();
+// Called from the flushText hook immediately before the game consumes the queued UI text: what
+// we queue here is what the game renders this frame.
+void InGameUi::flushDraw(MinecraftUIRenderContext& ctx) noexcept {
+    try {
+        if (!mFlushArm || !mActive.load(std::memory_order_relaxed)) return;
+        // One draw per frame: several flushText calls can fire within the same render pass (they
+        // arrive microseconds apart), while real frames are >= 4 ms apart even at 240 fps.
+        auto const now = Clock::now();
+        if (now - mLastFlushDraw < std::chrono::milliseconds(2)) return;
+        auto            ref    = ll::service::getClientInstance();
+        ClientInstance* client = ref.has_value() ? &ref.value() : nullptr;
+        if (!client || client->isShowingMenu() || client->isShowingPauseScreen()) return;
+        if (!(client->getLocalPlayer() != nullptr && client->getMinecraftGame().isInGame())) return;
+
         auto  clip = ctx.getFullClippingRectangle();
         float const ox = clip._x0;
         float const oy = clip._y0;
@@ -506,25 +537,31 @@ void InGameUi::onRenderBefore(ll::event::render::BeforeUIRenderEvent& ev) noexce
         float const sh = clip._y1 - clip._y0;
         if (!(sw > 0.f && sh > 0.f)) return;
 
-        mBeforePre = ctx.mTextToDraw.get().size();
-        // If the last frame's Before-phase items are gone by now they were flushed somewhere -
-        // and while the After phase also works (no strikes) prefer it: its drawing lands on top
-        // of the HUD instead of underneath.
-        if (drawInBefore && drawInAfter && mBeforePost > 0 && mBeforePre < mBeforePost && mAfterStrikes == 0 && mAfterPost > 0) {
-            drawInBefore = false;
-            writeDiag("text flushes after the HUD render on this client; before-render drawing disabled (text was drawn twice)");
+        mLastFrameAt.store(toStamp(Clock::now()), std::memory_order_relaxed);
+        if (!mDiagLogged) {
+            mDiagLogged = true;
+            std::string probe = "no font available";
+            gFrameFont        = acquireFont(ctx, client);
+            if (gFrameFont) {
+                try {
+                    probe = "font ok, getLineLength=" + std::to_string(ctx.getLineLength(*gFrameFont, "Levi Music", 0.85f, false));
+                } catch (...) {
+                    probe = "font present but getLineLength threw";
+                }
+            }
+            writeDiag(probe + "; panel drawn at the game's text flush point (flushText hook)");
+            gFrameFont = nullptr;
         }
-        if (drawInBefore && mBeforePre <= 400) {
-            drawFrame(ctx, ox, oy, sw, sh, client, true);
-            mBeforePost = ctx.mTextToDraw.get().size();
-        } else {
-            mBeforePost = mBeforePre;
-        }
+        gFrameFont = acquireFont(ctx, client);
+        drawPanel(ctx, ox, oy, sw, sh);
+        gFrameFont      = nullptr;
+        mLastFlushDraw = Clock::now();
     } catch (...) {
+        gFrameFont = nullptr;
     }
 }
 
-void InGameUi::drawFrame(MinecraftUIRenderContext& ctx, float ox, float oy, float sw, float sh, ClientInstance* client, bool before) {
+void InGameUi::drawFrame(MinecraftUIRenderContext& ctx, float ox, float oy, float sw, float sh, ClientInstance* client) {
     gFrameFont = acquireFont(ctx, client);
     if (!mDiagLogged) {
         mDiagLogged = true;
@@ -536,8 +573,7 @@ void InGameUi::drawFrame(MinecraftUIRenderContext& ctx, float ox, float oy, floa
                 probe = "font present but getLineLength threw";
             }
         }
-        writeDiag(probe + "; drawing " + (before ? "before" : "after") + " the HUD render; phase flags after="
-                + std::to_string(drawInAfter ? 1 : 0) + " before=" + std::to_string(drawInBefore ? 1 : 0));
+        writeDiag(probe + "; flushText hook did not draw; using the after-render fallback");
     }
     drawPanel(ctx, ox, oy, sw, sh);
     gFrameFont = nullptr;

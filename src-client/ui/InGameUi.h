@@ -54,6 +54,10 @@ public:
     void stop();
     void toggle() noexcept;
 
+    // Called by the flushText hook (a free function) right before the game consumes the queued
+    // UI text; see the comment at mFlushArm below.
+    void flushDraw(MinecraftUIRenderContext& ctx) noexcept;
+
 private:
     struct Field {
         std::string value;
@@ -99,7 +103,7 @@ private:
     void refreshDevices();
 
     void onRenderBefore(ll::event::render::BeforeUIRenderEvent& ev) noexcept;
-    void drawFrame(MinecraftUIRenderContext& ctx, float ox, float oy, float sw, float sh, ClientInstance* client, bool before);
+    void drawFrame(MinecraftUIRenderContext& ctx, float ox, float oy, float sw, float sh, ClientInstance* client);
     void writeDiag(std::string const& line);
 
     MusicMod* mMod = nullptr;
@@ -108,17 +112,18 @@ private:
     ll::event::ListenerPtr mMouseListener{};
     ll::event::ListenerPtr mRenderListener{};
     ll::event::ListenerPtr mBeforeListener{};
-    bool                   mGrabHookInstalled = false;
+    bool                   mGrabHookInstalled  = false;
+    bool                   mFlushHookInstalled = false;
 
-    // Text is queued by the render context and flushed by the game at some point in the frame
-    // that differs between client builds: on some builds items queued after the HUD render never
-    // flush. The panel therefore draws in both phases at first and drops whichever phase's queued
-    // text is observed never to flush (its items still sitting in the queue on the next frame).
-    bool drawInAfter  = true;  // draw the panel during AfterUIRenderEvent
-    bool drawInBefore = true;  // draw the panel during BeforeUIRenderEvent
-    int  mAfterStrikes = 0;    // consecutive frames whose After-phase text queue never flushed
-    size_t mAfterPost = 0, mBeforePre = 0, mBeforePost = 0;
-    bool   mDiagLogged = false; // one-shot per panel open: font + queue diagnostics into LeviMusic.log
+    // The game consumes the queued UI text (MinecraftUIRenderContext::flushText) somewhere inside
+    // the frame's UI pass; text queued outside that point never renders on current clients. The
+    // render listeners keep mFlushArm true while the panel is open on the HUD in a world, and the
+    // flushText hook then draws the panel right before the game consumes the queue - the one spot
+    // where queued text is guaranteed to be rendered. The After-render listener is only a
+    // fallback for the case where the hook is unavailable.
+    bool              mFlushArm = false;
+    Clock::time_point mLastFlushDraw{};
+    bool              mDiagLogged = false; // one-shot per panel open: render-path diagnostics into LeviMusic.log
 
     // open/close lifecycle (like the reference)
     std::atomic<bool>    mActive{false};
