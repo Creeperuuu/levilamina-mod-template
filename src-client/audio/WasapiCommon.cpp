@@ -1,15 +1,15 @@
 #include "audio/WasapiCommon.h"
 
-namespace levi_voicechat::audio {
+namespace levi_music::audio {
 
-WAVEFORMATEX makeVoiceFormat() {
+WAVEFORMATEX makePcmFormat() {
     WAVEFORMATEX f{};
     f.wFormatTag      = WAVE_FORMAT_PCM;
-    f.nChannels       = 1;
+    f.nChannels       = Channels;
     f.nSamplesPerSec  = SampleRate;
     f.wBitsPerSample  = 16;
-    f.nBlockAlign     = 2;
-    f.nAvgBytesPerSec = SampleRate * 2;
+    f.nBlockAlign     = Channels * 2;
+    f.nAvgBytesPerSec = SampleRate * Channels * 2;
     f.cbSize          = 0;
     return f;
 }
@@ -88,4 +88,4 @@ ComPtr<IMMDevice> openDevice(EDataFlow flow, std::wstring const& id) {
     return dev;
 }
 
-} // namespace levi_voicechat::audio
+} // namespace levi_music::audio

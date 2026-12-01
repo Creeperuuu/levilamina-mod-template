@@ -2,7 +2,10 @@ on:
   pull_request:
   push:
   workflow_dispatch:
-  
+
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: windows-latest
@@ -16,7 +19,7 @@ jobs:
       - uses: xmake-io/github-action-setup-xmake@v1
         # with:
         #   xmake-version: branch@master
-      
+
       - uses: actions/cache@v6
         with:
           path: |
@@ -33,11 +36,33 @@ jobs:
       - run: |
           xmake repo -u
 
-      - run: |
-          xmake f -a x64 -m release -p windows -v --target_type=${{ matrix.target_type }} -y
+      - name: Configure
+        shell: bash
+        run: |
+          set -o pipefail
+          xmake f -a x64 -m release -p windows -v --target_type=${{ matrix.target_type }} -y 2>&1 | tee configure.log
 
-      - run: |
-          xmake -v -y
+      - name: Build
+        shell: bash
+        run: |
+          set -o pipefail
+          xmake -v -y 2>&1 | tee build.log
+
+      # On failure, attach the error lines to the commit so they can be read without downloading logs.
+      - name: Report build errors on the commit
+        if: failure()
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          {
+            echo "CI build failed (${GITHUB_REF_NAME})"
+            echo '```'
+            touch configure.log build.log
+            grep -h -E "error[ :]|fatal error|LNK[0-9]+|undefined|cannot|failed|not found" configure.log build.log | sort -u | head -c 28000
+            echo '```'
+          } > ci-report.txt
+          gh api "repos/${GITHUB_REPOSITORY}/commits/${GITHUB_SHA}/comments" -F body=@ci-report.txt || true
 
       - uses: actions/upload-artifact@v7
         with:

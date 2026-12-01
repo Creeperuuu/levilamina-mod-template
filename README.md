@@ -1,20 +1,41 @@
-# Levi VoiceChat
+# Levi Music
 
-Client-side voice chat mod for [LeviLauncher](https://github.com/LiteLDev) / LeviLamina (Minecraft Bedrock, **Windows x64 only**), modeled on Simple Voice Chat.
+A client-side **YouTube music player** for [LeviLauncher](https://github.com/LiteLDev) / LeviLamina (Minecraft Bedrock, **Windows x64 only**).
+It is a port of the music player from [Creeperuuu/soundboard](https://github.com/Creeperuuu/soundboard) (`feature/youtube-music-enhanced`),
+without the Simple Voice Chat integration.
 
-> [!NOTE]
-> Work in progress, built one feature at a time.
+> Work in progress. The code is built by CI but has not been tested in game yet.
 
-## Planned features
+## Features
 
-- [x] Project scaffold and build workflow
-- [x] Realtime microphone test (WASAPI capture/playback, level meter, loopback)
-- [x] Voice transport: Simple Voice Chat UDP protocol client (AES-GCM, Opus), connect via connection string
-- [x] Per-player volume adjustment (stored in `player_volumes.txt`; GUI sliders come with the GUI step)
-- [x] HUD icons (overlay window: mic / deafen / connection warning / who is speaking)
-- [ ] Simple Voice Chat style GUI
-- [ ] Group system
-- [ ] Noise suppression (optional)
+- Play a YouTube link, video ID or search term; queue tracks
+- Queue management: reorder, play now, remove, clear
+- Search tab with results you can play or queue
+- Scrubber with seek, -10 s / +10 s, pause / resume, skip, stop
+- Playback speed 0.5x - 2.0x (pitch preserved) and volume 0 - 200 %
+- Auto-advance, buffer length, output device picker with automatic recovery when the device changes
+- Optional global hotkeys for open / pause / next / stop
+- **No yt-dlp.** Tracks are resolved directly through YouTube's InnerTube API (Android VR / iOS clients), downloaded with WinHTTP
+  and decoded with Windows Media Foundation (AAC/MP4). yt-dlp can optionally be configured as a fallback only.
+
+## Usage
+
+Press **F8** in game to open the player window (`openKey` in `config.json`). Type or paste a YouTube link / search term and press **Play** or **Queue**.
+
+Settings are stored in `mods/levi-music/config/config.json`.
+
+## Differences from the Fabric mod
+
+| Fabric soundboard | Levi Music |
+| --- | --- |
+| LavaPlayer + youtube-source, BASS decoder | InnerTube client + Windows Media Foundation |
+| Sent to voice chat | local playback only |
+| Minecraft screen and `/yt` commands | standalone window (F8), no chat commands |
+| Playlists | single videos only |
+| Speed via BASS | built-in SOLA time-stretch |
+
+Audio is downloaded completely before playback starts (a few seconds), then streamed from the cached file.
+YouTube changes its API often; if resolving breaks, point the optional `ytdlpPath` setting at a yt-dlp.exe as a fallback.
 
 ## Build
 
@@ -24,40 +45,6 @@ xmake f -y -p windows -a x64 -m release --target_type=client
 xmake
 ```
 
-The built mod is in `bin/`.
-
 ## License
 
 CC0-1.0 (inherited from the LeviLamina mod template)
-
-## Mic test (temporary, until the GUI exists)
-
-After the first launch, edit `mods/levi-voicechat/config.json`: set `"micTestOnStart": true`.
-On the next start the log prints available input/output devices (with ids), then a live level meter
-for `micTestSeconds` seconds. `micTestLoopback` plays your voice back, so use headphones.
-Set `inputDevice` / `outputDevice` to a device id from the log to pick a non-default device.
-
-## Connecting to a Simple Voice Chat server
-
-The mod speaks the Simple Voice Chat UDP protocol (compatibility version 21) directly.
-SVC servers hand out the per-player secret through a Java plugin message that Bedrock clients
-(Geyser) never receive, so the mod needs the **connection string** from somewhere else:
-
-`"connection": "svc:<base64 of the raw voicechat:secret payload>"` in `config.json`, plus `"autoConnect": true`.
-If the payload carries no voice host, set `"voiceHost"` to the server's address.
-Push-to-talk defaults to `V` (`pttKey` is a Windows virtual-key code); `"activation": "voice"` switches to voice activation.
-Limitation: distance attenuation is not applied yet (the mod does not know player positions).
-
-## Per-player volume
-
-Each remote speaker is decoded and mixed separately, so every player has their own volume (0-200 %) and a local mute.
-Settings are saved in `mods/levi-voicechat/player_volumes.txt`, one player per line:
-`<uuid> <volume 0..2> <muted 0|1> [name]`. Players you have heard this session are listed by short UUID until a name source is connected.
-
-## HUD
-
-A transparent, click-through overlay window follows the game window while voice chat is active
-(it does not hook the renderer). It shows the microphone state (green while transmitting, slashed when muted),
-deafen, a connection warning, and a list of players who are speaking. Configure with `hudEnabled`, `hudPosition`
-(`top-left`, `top-right`, `bottom-left`, `bottom-right`), `hudScale`, `hudShowSpeakers`.
-It works with borderless/windowed fullscreen; exclusive fullscreen may hide it.

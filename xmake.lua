@@ -14,13 +14,13 @@ option_end()
 add_requires("levilamina", {configs = {target_type = get_config("target_type")}})
 
 add_requires("levibuildscript")
-add_requires("libopus", {configs = {shared = false}})
+add_requires("nlohmann_json")
 
 if not has_config("vs_runtime") then
     set_runtimes("MD")
 end
 
-target("levi-voicechat")
+target("levi-music")
     add_rules("@levibuildscript/linkrule")
     add_rules("@levibuildscript/modpacker")
     if is_plat("windows") then
@@ -42,7 +42,7 @@ target("levi-voicechat")
         )
         set_toolchains("clang-cl")
     end
-    add_packages("levilamina", "libopus")
+    add_packages("levilamina", "nlohmann_json")
     set_kind("shared")
     set_languages("c++20")
     set_symbols("debug")
@@ -50,6 +50,6 @@ target("levi-voicechat")
     add_files("src/**.cpp")
     add_includedirs("src")
     -- Client-only mod: Windows x64, LeviLauncher / LeviLamina client build.
-    add_syslinks("ole32", "uuid", "ws2_32", "bcrypt")
+    add_syslinks("ole32", "uuid", "winhttp", "mfplat", "mf", "mfreadwrite", "mfuuid", "shlwapi", "user32", "gdi32")
     add_includedirs("src-client")
     add_files("src-client/**.cpp")

@@ -3,10 +3,10 @@ id = "github.com/Creeperuuu/levilamina-mod-template"
 version = "0.1.0"
 
 [info]
-name = "Levi VoiceChat"
-description = "Client-side proximity voice chat for LeviLauncher, modeled on Simple Voice Chat"
-tags = ["client", "voicechat"]
-logo = "https://example.com/levi-voicechat/avatar.png"
+name = "Levi Music"
+description = "Client-side YouTube music player for LeviLauncher / LeviLamina (port of the Soundboard mod music player)"
+tags = ["client", "music"]
+logo = "https://example.com/levi-music/avatar.png"
 
 # Client-only, Windows x64.
 [[variants.""]]
@@ -21,4 +21,4 @@ platform = "win-x64"
 [[variants."".assets]]
 type = "zip"
 urls = ["https://{{id}}/releases/download/v{{version}}/levilamina-mod-template-client-windows-x64.zip"]
-place = [{ src = "levi-voicechat/", dest = "mods/levi-voicechat/" }]
+place = [{ src = "levi-music/", dest = "mods/levi-music/" }]

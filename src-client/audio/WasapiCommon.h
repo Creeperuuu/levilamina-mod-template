@@ -18,7 +18,7 @@
 
 #include "audio/AudioFormat.h"
 
-namespace levi_voicechat::audio {
+namespace levi_music::audio {
 
 using Microsoft::WRL::ComPtr;
 
@@ -42,7 +42,8 @@ private:
     bool mInit;
 };
 
-WAVEFORMATEX makeVoiceFormat();
+// 48 kHz, stereo, 16-bit PCM (shared-mode WASAPI converts to the device mix format).
+WAVEFORMATEX makePcmFormat();
 
 std::string  wideToUtf8(std::wstring const& w);
 std::wstring utf8ToWide(std::string const& s);
@@ -53,4 +54,4 @@ std::vector<AudioDeviceInfo> listAudioDevices(EDataFlow flow);
 // Empty id = default device.
 ComPtr<IMMDevice> openDevice(EDataFlow flow, std::wstring const& id);
 
-} // namespace levi_voicechat::audio
+} // namespace levi_music::audio

@@ -4,7 +4,7 @@
 
 #include <windows.h>
 
-namespace levi_voicechat::ui {
+namespace levi_music::ui {
 
 // Plain GDI vector icons. All draw into a square of side `s` at (x, y).
 void drawMicIcon(HDC dc, int x, int y, int s, COLORREF color, bool slashed);
@@ -18,4 +18,4 @@ void drawOutlinedText(HDC dc, std::wstring const& text, int x, int y, COLORREF c
 
 HFONT makeFont(int pixelHeight, bool bold = false);
 
-} // namespace levi_voicechat::ui
+} // namespace levi_music::ui

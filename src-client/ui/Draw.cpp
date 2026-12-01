@@ -1,6 +1,6 @@
 #include "ui/Draw.h"
 
-namespace levi_voicechat::ui {
+namespace levi_music::ui {
 
 namespace {
 struct Pen {
@@ -145,4 +145,4 @@ HFONT makeFont(int pixelHeight, bool bold) {
     );
 }
 
-} // namespace levi_voicechat::ui
+} // namespace levi_music::ui
