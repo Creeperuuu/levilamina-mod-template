@@ -260,6 +260,15 @@ void MusicPlayer::loadTrack(yt::TrackInfo t, uint64_t gen, std::shared_ptr<std::
     }
     mAudioCv.notify_all();
     log("Now playing: " + info.title + (info.author.empty() ? "" : " - " + info.author));
+
+    // Warm the resolve cache for the next queued track in the background so Skip and
+    // auto-advance start instantly.
+    yt::TrackInfo next;
+    {
+        std::lock_guard<std::mutex> l(mMutex);
+        if (gen == mGen.load() && !mQueue.empty()) next = mQueue.front();
+    }
+    if (!next.videoId.empty()) yt::prefetch({std::move(next)}, mCfg.ytdlpPath, mModDir.string());
 }
 
 void MusicPlayer::resolveAndAdd(std::string const& text, bool playNow) {
@@ -334,8 +343,16 @@ void MusicPlayer::search(std::string const& query, SearchCallback cb) {
     mNet.post([this, query, cb = std::move(cb)] {
         std::vector<yt::TrackInfo> res;
         std::string                err = yt::search(query, 15, mCfg.ytdlpPath, mModDir.string(), res);
-        if (err.empty()) log("Search \"" + query + "\": " + std::to_string(res.size()) + " results");
-        else log("Search \"" + query + "\" failed: " + err);
+        if (err.empty()) {
+            log("Search \"" + query + "\": " + std::to_string(res.size()) + " results");
+            // Warm the resolve cache for the top results in the background so playing one of
+            // them starts without the yt-dlp wait.
+            auto top = res;
+            if (top.size() > 5) top.resize(5);
+            yt::prefetch(std::move(top), mCfg.ytdlpPath, mModDir.string());
+        } else {
+            log("Search \"" + query + "\" failed: " + err);
+        }
         if (cb) cb(std::move(res), err);
     });
 }

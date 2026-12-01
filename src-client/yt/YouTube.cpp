@@ -1,6 +1,7 @@
 #include "yt/YouTube.h"
 
 #include <algorithm>
+#include <atomic>
 #include <cctype>
 #include <cstring>
 #include <chrono>
@@ -103,6 +104,7 @@ struct Cached {
 };
 std::mutex               gCacheMutex;
 std::map<std::string, Cached> gCache;
+std::atomic<bool>        gPrefetchBusy{false};
 
 std::string requestPlayer(ClientProfile const& p, std::string const& videoId, TrackInfo& info, StreamInfo& stream) {
     json ctx = json::parse(p.contextJson);
@@ -466,6 +468,34 @@ std::string resolve(
     }
     if (exe.empty()) errors += "; yt-dlp.exe not found (checked the configured path, the mod directory and PATH)";
     return errors;
+}
+
+void prefetch(std::vector<TrackInfo> tracks, std::string const& ytdlpCfg, std::string const& modDir) {
+    if (tracks.empty()) return;
+    if (gPrefetchBusy.exchange(true)) return; // at most one prefetch at a time
+    std::thread([tracks = std::move(tracks), ytdlpCfg, modDir] {
+        try {
+            // Skip tracks whose stream is already cached and fresh (resolve() re-caches the rest).
+            std::vector<TrackInfo> todo;
+            {
+                std::lock_guard<std::mutex> l(gCacheMutex);
+                auto const now = std::chrono::steady_clock::now();
+                for (auto const& t : tracks) {
+                    auto it = gCache.find(t.videoId);
+                    if (it == gCache.end() || now - it->second.at >= std::chrono::minutes(20)) todo.push_back(t);
+                }
+            }
+            for (auto const& t : todo) {
+                TrackInfo  i = t;
+                StreamInfo s;
+                // Stop at the first failure: it usually means the resolver itself is down, and
+                // grinding through the rest would only burn CPU on the user's machine.
+                if (!resolve(t.videoId, ytdlpCfg, modDir, i, s).empty()) break;
+            }
+        } catch (...) {
+        }
+        gPrefetchBusy.store(false);
+    }).detach();
 }
 
 } // namespace levi_music::yt

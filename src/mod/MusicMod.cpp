@@ -64,14 +64,14 @@ bool MusicMod::enable() {
     );
     if (auto err = mPlayer->start(); !err.empty()) writeLog("Audio output failed to start: " + err);
 
-    mUi.start(this);
-    writeLog("Levi Music ready. Press F8 to open the in-game player.");
+    mGui.start(this);
+    writeLog("Levi Music ready. Press F8 to open the player.");
     return true;
 }
 
 bool MusicMod::disable() {
     getSelf().getLogger().debug("Disabling...");
-    mUi.stop();
+    mGui.stop();
     if (mPlayer) {
         mPlayer->shutdown();
         saveConfig();

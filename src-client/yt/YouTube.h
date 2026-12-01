@@ -40,4 +40,9 @@ std::string search(
     std::string const& query, int maxResults, std::string const& ytdlpCfg, std::string const& modDir, std::vector<TrackInfo>& out
 );
 
+// Resolves the given tracks in the background and caches their stream URLs, so playing them
+// later starts instantly instead of waiting for another yt-dlp run. Fire-and-forget: returns
+// immediately, runs at most one prefetch at a time and skips tracks that are already cached.
+void prefetch(std::vector<TrackInfo> tracks, std::string const& ytdlpCfg, std::string const& modDir);
+
 } // namespace levi_music::yt

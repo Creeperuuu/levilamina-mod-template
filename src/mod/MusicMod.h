@@ -2,7 +2,7 @@
 
 #include "Config.h"
 #include "player/MusicPlayer.h"
-#include "ui/InGameUi.h"
+#include "ui/GuiWindow.h"
 #include "ll/api/mod/NativeMod.h"
 
 namespace levi_music {
@@ -22,7 +22,7 @@ public:
     void saveConfig();
 
     /// Appends a line to LeviMusic.log in the mod's data directory (errors are visible even if
-    /// the in-game text cannot be read).
+    /// the game log scrolls past).
     void writeLog(std::string const& line);
 
     /// @return True if the mod is loaded successfully.
@@ -38,7 +38,7 @@ private:
     ll::mod::NativeMod&                   mSelf;
     Config                                mConfig;
     std::unique_ptr<player::MusicPlayer>  mPlayer;
-    ui::InGameUi                          mUi;
+    ui::GuiWindow                         mGui;
 };
 
 } // namespace levi_music
