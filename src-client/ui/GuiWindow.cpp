@@ -80,7 +80,6 @@ void GuiWindow::stop() {
     if (!mRun.exchange(false)) return;
     if (HWND h = mHwnd.load()) PostMessageW(h, WM_CLOSE, 0, 0);
     if (mThread.joinable()) mThread.join();
-    if (mConnectThread.joinable()) mConnectThread.join();
     gSelf = nullptr;
 }
 
@@ -309,7 +308,7 @@ bool GuiWindow::slider(RECT r, float& v, float lo, float hi) {
     fillRound(mDc, track, cPanel2, 6);
     float t    = std::clamp((v - lo) / (hi - lo), 0.0f, 1.0f);
     int   kx   = r.left + (int)(t * rw(r));
-    RECT  done = rc(r.left, cy - 3, std::max(6, kx - r.left), 6);
+    RECT  done = rc(r.left, cy - 3, std::max<int>(6, kx - r.left), 6);
     fillRound(mDc, done, cAccent, 6);
     RECT knob = rc(kx - 8, cy - 8, 16, 16);
     fillRound(mDc, knob, hover(r) || mDragId == id ? RGB(255, 255, 255) : RGB(215, 220, 230), 16);
