@@ -76,16 +76,32 @@ struct ClientProfile {
     char const* clientVersion;
     char const* userAgent;
     char const* contextJson;   // the "client" object (without hl/gl)
+    char const* thirdPartyJson; // optional "thirdParty" object (embedded player), or nullptr
 };
 
-// Mobile clients return directly downloadable URLs (no signature/n-parameter deciphering needed).
+// Clients that hand out directly downloadable URLs without signature deciphering, tried in this order.
+// The definitions follow yt-dlp's (yt_dlp/extractor/youtube/_base.py).
+//
+// NOTE: "ANDROID_VR" is intentionally gone. Since 2026-08-17 YouTube answers every media request of that
+// client with HTTP 403 (yt-dlp#17456), even though the player API still returns a normal looking response.
+// "VISIONOS" is yt-dlp's default when no JavaScript runtime is available, and needs no PO token.
+constexpr char const* SafariUa =
+    "Mozilla/5.0 (Macintosh; Intel Mac OS X 15_7_3) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15";
+
 ClientProfile const Profiles[] = {
-    {"ANDROID_VR", "28", "1.60.19",
-     "com.google.android.apps.youtube.vr.oculus/1.60.19 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip",
-     R"({"clientName":"ANDROID_VR","clientVersion":"1.60.19","deviceMake":"Oculus","deviceModel":"Quest 3","androidSdkVersion":32,"osName":"Android","osVersion":"12L"})"},
-    {"IOS", "5", "20.10.4", "com.google.ios.youtube/20.10.4 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)",
-     R"({"clientName":"IOS","clientVersion":"20.10.4","deviceMake":"Apple","deviceModel":"iPhone16,2","osName":"iPhone","osVersion":"18.3.2.22D82"})"},
+    {"VISIONOS", "101", "1.02", SafariUa,
+     R"({"clientName":"VISIONOS","clientVersion":"1.02","deviceMake":"Apple","deviceModel":"RealityDevice17,1","osName":"visionOS","osVersion":"26.5.23O471"})",
+     nullptr},
+    {"ANDROID", "3", "21.26.364", "com.google.android.youtube/21.26.364 (Linux; U; Android 11) gzip",
+     R"({"clientName":"ANDROID","clientVersion":"21.26.364","androidSdkVersion":30,"osName":"Android","osVersion":"11"})",
+     nullptr},
+    // Only serves the muxed 360p MP4 (itag 18); its audio track is extracted by the decoder.
+    {"WEB_EMBEDDED", "56", "2.20260708.00.00",
+     "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/15.5 Safari/605.1.15,gzip(gfe)",
+     R"({"clientName":"WEB_EMBEDDED_PLAYER","clientVersion":"2.20260708.00.00"})",
+     R"({"embedUrl":"https://www.reddit.com/"})"},
 };
+constexpr int ProfileCount = static_cast<int>(sizeof(Profiles) / sizeof(Profiles[0]));
 
 struct Cached {
     TrackInfo  info;
@@ -99,9 +115,13 @@ std::string requestPlayer(ClientProfile const& p, std::string const& videoId, Tr
     json ctx = json::parse(p.contextJson);
     ctx["hl"] = "en";
     ctx["gl"] = "US";
+    ctx["userAgent"] = p.userAgent;
+    json context = {{"client", ctx}};
+    if (p.thirdPartyJson) context["thirdParty"] = json::parse(p.thirdPartyJson);
     json body = {
-        {"context", {{"client", ctx}}},
+        {"context", context},
         {"videoId", videoId},
+        {"playbackContext", {{"contentPlaybackContext", {{"html5Preference", "HTML5_PREF_WANTS"}}}}},
         {"contentCheckOk", true},
         {"racyCheckOk", true},
     };
@@ -163,7 +183,9 @@ std::string requestPlayer(ClientProfile const& p, std::string const& videoId, Tr
 
     stream.url      = (*best)["url"].get<std::string>();
     stream.mimeType = best->value("mimeType", "");
-    stream.headers  = std::string("User-Agent: ") + p.userAgent + "\r\n";
+    stream.client   = p.name;
+    stream.headers  = std::string("User-Agent: ") + p.userAgent
+                    + "\r\nAccept: */*\r\nAccept-Language: en-us,en;q=0.5\r\nSec-Fetch-Mode: navigate\r\n";
     stream.extension = bestRank == 1 ? "mp4" : "m4a";
     try {
         stream.contentLength = std::stoll(best->value("contentLength", "0"));
@@ -271,10 +293,16 @@ std::string search(std::string const& query, int maxResults, std::vector<TrackIn
     return out.empty() ? "no results" : std::string();
 }
 
-std::string resolve(std::string const& videoId, std::string const& ytdlpFallback, TrackInfo& info, StreamInfo& stream) {
+int nativeClientCount() { return ProfileCount; }
+
+char const* nativeClientName(int index) { return index >= 0 && index < ProfileCount ? Profiles[index].name : "?"; }
+
+std::string resolveWithClient(int index, std::string const& videoId, TrackInfo& info, StreamInfo& stream) {
+    if (index < 0 || index >= ProfileCount) return "unknown client";
+    std::string key = videoId + "#" + std::to_string(index);
     {
         std::lock_guard<std::mutex> l(gCacheMutex);
-        auto it = gCache.find(videoId);
+        auto it = gCache.find(key);
         if (it != gCache.end() && std::chrono::steady_clock::now() - it->second.at < std::chrono::minutes(20)) {
             if (info.title.empty()) info = it->second.info;
             else info.durationMs = it->second.info.durationMs ? it->second.info.durationMs : info.durationMs;
@@ -282,19 +310,36 @@ std::string resolve(std::string const& videoId, std::string const& ytdlpFallback
             return {};
         }
     }
+    TrackInfo  i = info;
+    StreamInfo s;
+    std::string err = requestPlayer(Profiles[index], videoId, i, s);
+    if (!err.empty()) return err;
+    info   = i;
+    stream = s;
+    std::lock_guard<std::mutex> l(gCacheMutex);
+    gCache[key] = {info, stream, std::chrono::steady_clock::now()};
+    return {};
+}
 
+std::string resolveWithYtdlp(std::string const& exe, std::string const& videoId, StreamInfo& stream) {
+    return ytdlpResolve(exe, videoId, stream);
+}
+
+void forgetStreams(std::string const& videoId) {
+    std::lock_guard<std::mutex> l(gCacheMutex);
+    for (auto it = gCache.begin(); it != gCache.end();) {
+        if (it->first.rfind(videoId + "#", 0) == 0) it = gCache.erase(it);
+        else ++it;
+    }
+}
+
+// Metadata (title, duration) plus the first stream any client offers. Whether that stream can actually be
+// downloaded is only known once the download starts; the player retries with the other clients then.
+std::string resolve(std::string const& videoId, std::string const& ytdlpFallback, TrackInfo& info, StreamInfo& stream) {
     std::string errors;
-    for (auto const& p : Profiles) {
-        TrackInfo  i = info;
-        StreamInfo s;
-        std::string err = requestPlayer(p, videoId, i, s);
-        if (err.empty()) {
-            info   = i;
-            stream = s;
-            std::lock_guard<std::mutex> l(gCacheMutex);
-            gCache[videoId] = {info, stream, std::chrono::steady_clock::now()};
-            return {};
-        }
+    for (int i = 0; i < ProfileCount; ++i) {
+        std::string err = resolveWithClient(i, videoId, info, stream);
+        if (err.empty()) return {};
         if (!errors.empty()) errors += "; ";
         errors += err;
     }

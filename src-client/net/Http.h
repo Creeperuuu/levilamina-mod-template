@@ -19,8 +19,8 @@ struct HttpResult {
 HttpResult httpGet(std::string const& url, std::string const& headers = {}, std::atomic<bool> const* cancel = nullptr);
 HttpResult httpPost(std::string const& url, std::string const& headers, std::string const& body);
 
-// Downloads `url` into `outFile`. If `totalSize` is known the file is fetched in ranged chunks
-// (`&range=a-b`, the way YouTube's mobile clients do it); otherwise with a single GET.
+// Downloads `url` into `outFile`. If `totalSize` is known the file is fetched in 10 MiB chunks using a
+// `Range` header (like yt-dlp); otherwise with a single GET.
 // Returns an empty string on success, else an error message.
 std::string downloadFile(
     std::string const&                          url,

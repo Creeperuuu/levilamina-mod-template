@@ -1,7 +1,10 @@
 #include "net/Http.h"
 
 #include <algorithm>
+#include <cctype>
+#include <chrono>
 #include <fstream>
+#include <thread>
 
 #include <windows.h>
 #include <winhttp.h>
@@ -30,6 +33,38 @@ struct Handle {
     explicit operator bool() const { return h != nullptr; }
 };
 
+// The CDN checks the User-Agent against the client that produced the URL, so the session itself has to
+// use it (a User-Agent line in the additional headers is not reliably honoured by WinHTTP).
+std::wstring userAgentFrom(std::string const& headers) {
+    static constexpr char const Key[] = "user-agent:";
+    std::string lower = headers;
+    std::transform(lower.begin(), lower.end(), lower.begin(), [](unsigned char c) { return (char)std::tolower(c); });
+    auto pos = lower.find(Key);
+    if (pos == std::string::npos) return L"LeviMusic/0.1";
+    pos += sizeof(Key) - 1;
+    auto end = headers.find('\r', pos);
+    if (end == std::string::npos) end = headers.find('\n', pos);
+    std::string ua = headers.substr(pos, end == std::string::npos ? std::string::npos : end - pos);
+    while (!ua.empty() && ua.front() == ' ') ua.erase(ua.begin());
+    return ua.empty() ? std::wstring(L"LeviMusic/0.1") : widen(ua);
+}
+
+// The header block without its User-Agent line (it is sent through the session instead, never twice).
+std::string withoutUserAgent(std::string const& headers) {
+    std::string out;
+    size_t      pos = 0;
+    while (pos < headers.size()) {
+        size_t      end  = headers.find('\n', pos);
+        std::string line = headers.substr(pos, end == std::string::npos ? std::string::npos : end - pos + 1);
+        pos              = end == std::string::npos ? headers.size() : end + 1;
+        std::string lower = line.substr(0, 11);
+        std::transform(lower.begin(), lower.end(), lower.begin(), [](unsigned char c) { return (char)std::tolower(c); });
+        if (lower == "user-agent:") continue;
+        out += line;
+    }
+    return out;
+}
+
 std::string lastError(char const* what) {
     return std::string(what) + " (WinHTTP error " + std::to_string(GetLastError()) + ")";
 }
@@ -57,7 +92,8 @@ HttpResult request(
     path += std::wstring(uc.lpszExtraInfo, uc.dwExtraInfoLength);
     bool secure = uc.nScheme == INTERNET_SCHEME_HTTPS;
 
-    Handle session(WinHttpOpen(L"LeviMusic/0.1", WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0));
+    std::wstring userAgent = userAgentFrom(headers);
+    Handle       session(WinHttpOpen(userAgent.c_str(), WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0));
     if (!session) {
         res.error = lastError("WinHttpOpen failed");
         return res;
@@ -79,7 +115,7 @@ HttpResult request(
         return res;
     }
 
-    std::wstring wh = widen(headers);
+    std::wstring wh = widen(withoutUserAgent(headers));
     LPCWSTR      hp = wh.empty() ? WINHTTP_NO_ADDITIONAL_HEADERS : wh.c_str();
     DWORD        hl = wh.empty() ? 0 : (DWORD)-1;
     LPVOID       bp = body && !body->empty() ? (LPVOID)body->data() : WINHTTP_NO_REQUEST_DATA;
@@ -153,18 +189,30 @@ std::string downloadFile(
     std::function<bool(char const*, size_t)> sinkFn = sink;
 
     if (totalSize > 0) {
-        constexpr int64_t Chunk = 10 * 1024 * 1024; // YouTube's mobile clients use 10 MiB ranges
-        char const*       sep   = url.find('?') == std::string::npos ? "?" : "&";
+        // 10 MiB ranges, sent as a standard Range header (this is what yt-dlp does for YouTube).
+        constexpr int64_t Chunk = 10 * 1024 * 1024;
         int64_t           start = 0;
         while (start < totalSize) {
             if (cancel.load()) return "cancelled";
-            int64_t     end   = std::min(start + Chunk, totalSize) - 1;
-            std::string chunkUrl = url + sep + "range=" + std::to_string(start) + "-" + std::to_string(end);
+            int64_t     end    = std::min(start + Chunk, totalSize) - 1;
+            std::string h      = headers + "Range: bytes=" + std::to_string(start) + "-" + std::to_string(end) + "\r\n";
             int64_t     before = done;
-            auto        r      = request(L"GET", chunkUrl, headers, nullptr, &cancel, &sinkFn);
+            HttpResult  r;
+            for (int attempt = 0; attempt < 3; ++attempt) {
+                r = request(L"GET", url, h, nullptr, &cancel, &sinkFn);
+                if (cancel.load()) return "cancelled";
+                // Retry only a transport hiccup that delivered nothing, otherwise the file would get duplicated bytes.
+                if (r.error.empty() || done != before) break;
+                std::this_thread::sleep_for(std::chrono::milliseconds(400));
+            }
             if (!r.error.empty()) return r.error;
-            if (r.status < 200 || r.status >= 300) return "HTTP " + std::to_string(r.status) + " while downloading audio";
+            if (r.status != 206 && r.status != 200) return "HTTP " + std::to_string(r.status) + " while downloading audio";
             if (done == before) return "empty download response";
+            if (r.status == 200) {
+                // The server ignored the Range header and sent the whole file.
+                if (before != 0) return "server ignored the Range header";
+                break;
+            }
             start = done; // continue from what was actually received
         }
     } else {

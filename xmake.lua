@@ -50,6 +50,6 @@ target("levi-music")
     add_files("src/**.cpp")
     add_includedirs("src")
     -- Client-only mod: Windows x64, LeviLauncher / LeviLamina client build.
-    add_syslinks("ole32", "uuid", "winhttp", "mfplat", "mf", "mfreadwrite", "mfuuid", "shlwapi", "user32", "gdi32")
+    add_syslinks("ole32", "uuid", "winhttp", "mfplat", "mf", "mfreadwrite", "mfuuid", "shlwapi", "user32")
     add_includedirs("src-client")
     add_files("src-client/**.cpp")

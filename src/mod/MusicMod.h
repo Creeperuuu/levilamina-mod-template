@@ -2,7 +2,7 @@
 
 #include "Config.h"
 #include "player/MusicPlayer.h"
-#include "ui/GuiWindow.h"
+#include "ui/GameUi.h"
 #include "ll/api/mod/NativeMod.h"
 
 namespace levi_music {
@@ -34,7 +34,7 @@ private:
     ll::mod::NativeMod&                   mSelf;
     Config                                mConfig;
     std::unique_ptr<player::MusicPlayer>  mPlayer;
-    ui::GuiWindow                         mGui;
+    ui::GameUi                            mGui;
 };
 
 } // namespace levi_music

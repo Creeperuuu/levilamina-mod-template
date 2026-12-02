@@ -14,13 +14,15 @@ without the Simple Voice Chat integration.
 - Scrubber with seek, -10 s / +10 s, pause / resume, skip, stop
 - Playback speed 0.5x - 2.0x (pitch preserved) and volume 0 - 200 %
 - Auto-advance, buffer length, output device picker with automatic recovery when the device changes
-- Optional global hotkeys for open / pause / next / stop
-- **No yt-dlp.** Tracks are resolved directly through YouTube's InnerTube API (Android VR / iOS clients), downloaded with WinHTTP
-  and decoded with Windows Media Foundation (AAC/MP4). yt-dlp can optionally be configured as a fallback only.
+- Drawn **inside the game** (no extra window): a panel on top of the HUD, mouse and keyboard work like a normal menu
+- Optional hotkeys for open / pause / next / stop (work while the HUD is showing)
+- **No yt-dlp.** Tracks are resolved directly through YouTube's InnerTube API (visionos / android / embedded clients, tried in turn),
+  downloaded with WinHTTP and decoded with Windows Media Foundation (AAC/MP4). yt-dlp can optionally be configured as a fallback only.
 
 ## Usage
 
-Press **F8** in game to open the player window (`openKey` in `config.json`). Type or paste a YouTube link / search term and press **Play** or **Queue**.
+Press **F8** in a world to open the player panel (`openKey` in `config.json`, or the **Keys** tab). The mouse cursor appears; click a text field and type or paste (Ctrl+V) a YouTube link / search term, then press **Play** or **Queue**.
+Press **Esc** or **F8** again to close it. Mouse wheel scrolls the Queue / Search lists. The panel only opens in a world (not in menus or chat).
 
 Settings are stored in `mods/levi-music/config/config.json`.
 
@@ -30,12 +32,13 @@ Settings are stored in `mods/levi-music/config/config.json`.
 | --- | --- |
 | LavaPlayer + youtube-source, BASS decoder | InnerTube client + Windows Media Foundation |
 | Sent to voice chat | local playback only |
-| Minecraft screen and `/yt` commands | standalone window (F8), no chat commands |
+| Minecraft screen and `/yt` commands | in-game panel (F8), no chat commands |
 | Playlists | single videos only |
 | Speed via BASS | built-in SOLA time-stretch |
 
 Audio is downloaded completely before playback starts (a few seconds), then streamed from the cached file.
-YouTube changes its API often; if resolving breaks, point the optional `ytdlpPath` setting at a yt-dlp.exe as a fallback.
+YouTube changes its API often (e.g. the Android VR client stopped working on 2026-08-17). Each track is tried through every built-in client
+in turn and the error lists what each one said; if all of them break, point the optional `ytdlpPath` setting at a yt-dlp.exe as a fallback.
 
 ## Build
 

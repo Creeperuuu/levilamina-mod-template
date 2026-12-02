@@ -180,50 +180,86 @@ void MusicPlayer::loadTrack(yt::TrackInfo t, uint64_t gen, std::shared_ptr<std::
     auto stale = [&] { return cancel->load() || gen != mGen.load() || !mRun.load(); };
     if (stale()) return;
 
-    yt::TrackInfo  info = t;
-    yt::StreamInfo stream;
-    std::string    err = yt::resolve(t.videoId, mCfg.ytdlpPath, info, stream);
-    if (stale()) return;
-    if (!err.empty()) return failTrack(gen, err);
-    {
-        std::lock_guard<std::mutex> l(mMutex);
-        if (gen != mGen.load()) return;
-        mCurrent  = info;
-        mLengthMs = info.durationMs;
-    }
+    // YouTube changes how it treats each InnerTube client all the time (e.g. since 2026-08-17 every media URL of
+    // the android_vr client is a 403, although its player response looks fine). So a track is attempted through
+    // every client in turn: resolve -> download -> open the file. The first one that works wins, and if all of
+    // them fail the error lists what each one said.
+    int const nativeCount = yt::nativeClientCount();
+    bool const useYtdlp   = !mCfg.ytdlpPath.empty();
+    int const total       = nativeCount + (useYtdlp ? 1 : 0);
 
+    std::string   errors;
+    yt::TrackInfo info = t;
+    bool          opened = false;
     std::error_code ec;
-    fs::path        path = mCache / (info.videoId + "." + (stream.extension.empty() ? "m4a" : stream.extension));
-    bool            have = fs::exists(path, ec) && fs::file_size(path, ec) > 0
+
+    for (int i = 0; i < total && !opened; ++i) {
+        if (stale()) return;
+        bool const        native = i < nativeCount;
+        std::string const name   = native ? yt::nativeClientName(i) : "yt-dlp";
+        auto              fail   = [&](std::string const& why) {
+            log("Playback via " + name + " failed: " + why);
+            if (!errors.empty()) errors += "; ";
+            errors += name + ": " + why;
+        };
+
+        setStatus(gen, i == 0 ? "Resolving..." : "Resolving (" + name + ")...");
+        yt::StreamInfo stream;
+        yt::TrackInfo  attemptInfo = info;
+        std::string    err = native ? yt::resolveWithClient(i, t.videoId, attemptInfo, stream)
+                                    : yt::resolveWithYtdlp(mCfg.ytdlpPath, t.videoId, stream);
+        if (stale()) return;
+        if (!err.empty()) {
+            fail(err);
+            continue;
+        }
+        info = attemptInfo;
+        {
+            std::lock_guard<std::mutex> l(mMutex);
+            if (gen != mGen.load()) return;
+            mCurrent  = info;
+            mLengthMs = info.durationMs;
+        }
+
+        // A complete file from an earlier attempt (same size as announced) is reused instead of downloaded again.
+        fs::path path = mCache / (info.videoId + "." + (stream.extension.empty() ? "m4a" : stream.extension));
+        bool     have = fs::exists(path, ec) && fs::file_size(path, ec) > 0
                 && (stream.contentLength == 0 || static_cast<int64_t>(fs::file_size(path, ec)) == stream.contentLength);
-    if (!have) {
-        setStatus(gen, "Downloading 0%");
-        int lastPct = -1;
-        err = net::downloadFile(stream.url, stream.headers, path, stream.contentLength, *cancel, [&](int64_t done, int64_t total) {
-            if (total <= 0) return;
-            int pct = static_cast<int>(done * 100 / total);
-            if (pct != lastPct) {
-                lastPct = pct;
-                setStatus(gen, "Downloading " + std::to_string(pct) + "%");
+        if (!have) {
+            setStatus(gen, "Downloading 0%");
+            int lastPct = -1;
+            err = net::downloadFile(stream.url, stream.headers, path, stream.contentLength, *cancel, [&](int64_t done, int64_t size) {
+                if (size <= 0) return;
+                int pct = static_cast<int>(done * 100 / size);
+                if (pct != lastPct) {
+                    lastPct = pct;
+                    setStatus(gen, "Downloading " + std::to_string(pct) + "%");
+                }
+            });
+            if (stale()) return;
+            if (!err.empty()) {
+                fs::remove(path, ec);
+                yt::forgetStreams(info.videoId);
+                fail(err);
+                continue;
             }
-        });
+        }
+
+        setStatus(gen, "Opening...");
+        {
+            std::lock_guard<std::mutex> d(mDecMutex);
+            err = mDecoder.open(path.wstring());
+        }
         if (stale()) return;
         if (!err.empty()) {
             fs::remove(path, ec);
-            return failTrack(gen, err);
+            yt::forgetStreams(info.videoId);
+            fail("cannot decode audio (" + err + ")");
+            continue;
         }
+        opened = true;
     }
-
-    setStatus(gen, "Opening...");
-    {
-        std::lock_guard<std::mutex> d(mDecMutex);
-        err = mDecoder.open(path.wstring());
-    }
-    if (stale()) return;
-    if (!err.empty()) {
-        fs::remove(path, ec);
-        return failTrack(gen, err);
-    }
+    if (!opened) return failTrack(gen, errors.empty() ? std::string("no way to play this track") : errors);
 
     {
         std::lock_guard<std::mutex> l(mMutex);

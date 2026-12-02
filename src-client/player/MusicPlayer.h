@@ -12,28 +12,13 @@
 #include <vector>
 
 #include "Config.h"
+#include "player/PlayerApi.h"
 #include "audio/AudioOut.h"
 #include "audio/Decoder.h"
 #include "audio/TempoStretch.h"
 #include "yt/YouTube.h"
 
 namespace levi_music::player {
-
-enum class State { Idle, Loading, Playing, Paused };
-
-struct Snapshot {
-    State                    state = State::Idle;
-    bool                     hasCurrent = false;
-    yt::TrackInfo            current;
-    int64_t                  positionMs = 0;
-    int64_t                  lengthMs   = 0;
-    float                    speed      = 1.0f;
-    int                      volume     = 100;
-    std::string              status;  // "Resolving...", "Downloading 42%", ...
-    std::string              error;   // last error, cleared when a new track starts
-    std::vector<yt::TrackInfo> queue;
-    bool                     outputRunning = false;
-};
 
 class TaskQueue {
 public:
@@ -54,10 +39,9 @@ private:
 // Queue + playback engine: resolves YouTube tracks, downloads the audio, decodes it with
 // Media Foundation, applies tempo/volume and streams it to the output device.
 // All public methods are thread-safe and non-blocking.
-class MusicPlayer {
+class MusicPlayer final : public PlayerApi {
 public:
     using LogFn = std::function<void(std::string const&)>;
-    using SearchCallback = std::function<void(std::vector<yt::TrackInfo>, std::string error)>;
 
     MusicPlayer(Config& cfg, std::function<void()> saveConfig, std::filesystem::path cacheDir, LogFn log);
     ~MusicPlayer() { shutdown(); }
@@ -65,31 +49,31 @@ public:
     std::string start(); // opens the output device; returns an error message or ""
     void        shutdown();
     // Re-opens the output stream (after the device setting changed).
-    std::string restartOutput();
+    std::string restartOutput() override;
 
     // Commands. `text` is a YouTube URL, a video ID or a search term.
-    void play(std::string const& text);
-    void enqueue(std::string const& text);
-    void playTrackNow(yt::TrackInfo const& t);
-    void enqueueTrack(yt::TrackInfo const& t);
-    void search(std::string const& query, SearchCallback cb);
+    void play(std::string const& text) override;
+    void enqueue(std::string const& text) override;
+    void playTrackNow(yt::TrackInfo const& t) override;
+    void enqueueTrack(yt::TrackInfo const& t) override;
+    void search(std::string const& query, SearchCallback cb) override;
 
-    void pause();
-    void resume();
-    void togglePause();
-    void stop();
-    void skip();
-    void seek(int64_t millis);
-    void seekRelative(int64_t deltaMillis);
-    void setSpeed(float speed);
-    void setVolume(int percent);
+    void pause() override;
+    void resume() override;
+    void togglePause() override;
+    void stop() override;
+    void skip() override;
+    void seek(int64_t millis) override;
+    void seekRelative(int64_t deltaMillis) override;
+    void setSpeed(float speed) override;
+    void setVolume(int percent) override;
 
-    bool removeQueueItem(size_t index);
-    void clearQueue();
-    bool moveQueueItem(size_t from, size_t to);
-    void playQueueItem(size_t index);
+    bool removeQueueItem(size_t index) override;
+    void clearQueue() override;
+    bool moveQueueItem(size_t from, size_t to) override;
+    void playQueueItem(size_t index) override;
 
-    Snapshot                 snapshot();
+    Snapshot                 snapshot() override;
     std::vector<std::string> debugReport();
 
 private:

@@ -40,14 +40,19 @@ bool MusicMod::enable() {
     );
     if (auto err = mPlayer->start(); !err.empty()) log.error("Audio output: {}", err);
 
-    mGui.start(this);
-    log.info("Levi Music ready. Press F8 to open the player.");
+    ui::GameUi::Host host;
+    host.cfg        = &mConfig;
+    host.player     = mPlayer.get();
+    host.saveConfig = [this] { saveConfig(); };
+    if (!mGui.enable(ll::mod::NativeMod::current(), std::move(host))) log.error("Could not register the in-game UI");
+
+    log.info("Levi Music ready. Press F8 in a world to open the player.");
     return true;
 }
 
 bool MusicMod::disable() {
     getSelf().getLogger().debug("Disabling...");
-    mGui.stop();
+    mGui.disable(); // first: the UI talks to the player
     if (mPlayer) {
         mPlayer->shutdown();
         saveConfig();
