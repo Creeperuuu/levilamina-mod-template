@@ -87,7 +87,8 @@ bool BedrockToolsMod::enable() {
                 return;
             }
             if (ModuleRegistry::get().onKey(vk, down)) return;
-            auto* client = ll::service::getClientInstance();
+            auto            ref    = ll::service::getClientInstance();
+            ClientInstance* client = ref.has_value() ? &ref.value() : nullptr;
             if (client && client->getLocalPlayer()) {
                 // feed the keystrokes module regardless of its toggle state so the boxes
                 // reflect the real keys whenever the module is enabled
@@ -95,7 +96,7 @@ bool BedrockToolsMod::enable() {
             }
         },
         ll::event::EventPriority::Normal,
-        getSelf()
+        ll::mod::NativeMod::current()
     );
 
     menuWindow().start();
