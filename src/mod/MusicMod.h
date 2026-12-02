@@ -1,5 +1,8 @@
 #pragma once
 
+#include <atomic>
+#include <thread>
+
 #include "Config.h"
 #include "player/MusicPlayer.h"
 #include "ui/GameUi.h"
@@ -31,10 +34,14 @@ public:
     bool disable();
 
 private:
+    void statusWriterLoop();
+
     ll::mod::NativeMod&                   mSelf;
     Config                                mConfig;
     std::unique_ptr<player::MusicPlayer>  mPlayer;
     ui::GameUi                            mGui;
+    std::atomic<bool>                     mStatusWriterRunning{false};
+    std::thread                           mStatusWriter;
 };
 
 } // namespace levi_music
