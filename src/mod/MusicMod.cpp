@@ -1,9 +1,18 @@
 #include "mod/MusicMod.h"
 
+#include <chrono>
+#include <filesystem>
+#include <fstream>
+#include <nlohmann/json.hpp>
+#include <thread>
+
 #include "ll/api/Config.h"
 #include "ll/api/mod/RegisterHelper.h"
 
 namespace levi_music {
+
+namespace fs = std::filesystem;
+using json = nlohmann::json;
 
 MusicMod& MusicMod::getInstance() {
     static MusicMod instance;
@@ -40,6 +49,9 @@ bool MusicMod::enable() {
     );
     if (auto err = mPlayer->start(); !err.empty()) log.error("Audio output: {}", err);
 
+    mStatusWriterRunning = true;
+    mStatusWriter = std::thread([this] { statusWriterLoop(); });
+
     ui::GameUi::Host host;
     host.cfg        = &mConfig;
     host.player     = mPlayer.get();
@@ -47,12 +59,70 @@ bool MusicMod::enable() {
     if (!mGui.enable(ll::mod::NativeMod::current(), std::move(host))) log.error("Could not register the in-game UI");
 
     log.info("Levi Music ready. Press F8 in a world to open the player.");
+    log.info("Music status file: {}", (getSelf().getDataDir() / "music_status.json").string());
     return true;
+}
+
+void MusicMod::statusWriterLoop() {
+    const fs::path output = getSelf().getDataDir() / "music_status.json";
+    const fs::path temp   = getSelf().getDataDir() / "music_status.json.tmp";
+
+    while (mStatusWriterRunning.load()) {
+        if (mPlayer) {
+            auto s = mPlayer->snapshot();
+            const char* state = "idle";
+            switch (s.state) {
+            case player::State::Idle:    state = "idle"; break;
+            case player::State::Loading: state = "loading"; break;
+            case player::State::Playing: state = "playing"; break;
+            case player::State::Paused:  state = "paused"; break;
+            }
+
+            json data = {
+                {"title", s.hasCurrent ? s.current.title : ""},
+                {"artist", s.hasCurrent ? s.current.author : ""},
+                {"video_id", s.hasCurrent ? s.current.videoId : ""},
+                {"url", s.hasCurrent && !s.current.videoId.empty()
+                    ? "https://www.youtube.com/watch?v=" + s.current.videoId : ""},
+                {"position_ms", s.positionMs},
+                {"position", static_cast<double>(s.positionMs) / 1000.0},
+                {"duration_ms", s.lengthMs},
+                {"duration", static_cast<double>(s.lengthMs) / 1000.0},
+                {"state", state},
+                {"playing", s.state == player::State::Playing},
+                {"paused", s.state == player::State::Paused},
+                {"active", s.hasCurrent},
+                {"message", s.status},
+                {"error", s.error},
+                {"updated_at_ms", std::chrono::duration_cast<std::chrono::milliseconds>(
+                    std::chrono::system_clock::now().time_since_epoch()).count()}
+            };
+
+            std::error_code ec;
+            {
+                std::ofstream file(temp, std::ios::binary | std::ios::trunc);
+                if (file) {
+                    file << data.dump(2);
+                    file.flush();
+                }
+            }
+            if (fs::exists(temp, ec) && !ec) {
+                fs::remove(output, ec);
+                ec.clear();
+                fs::rename(temp, output, ec);
+            }
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(250));
+    }
 }
 
 bool MusicMod::disable() {
     getSelf().getLogger().debug("Disabling...");
     mGui.disable(); // first: the UI talks to the player
+
+    mStatusWriterRunning = false;
+    if (mStatusWriter.joinable()) mStatusWriter.join();
+
     if (mPlayer) {
         mPlayer->shutdown();
         saveConfig();
