@@ -16,8 +16,22 @@ without the Simple Voice Chat integration.
 - Auto-advance, buffer length, output device picker with automatic recovery when the device changes
 - Drawn **inside the game** (no extra window): a panel on top of the HUD, mouse and keyboard work like a normal menu
 - Optional hotkeys for open / pause / next / stop (work while the HUD is showing)
+- **Playback status writer:** exports the current track and playback position to `music_status.json` every 250 ms for external client-side scripts (e.g. an LSE lyrics HUD)
 - **No yt-dlp.** Tracks are resolved directly through YouTube's InnerTube API (visionos / android / embedded clients, tried in turn),
   downloaded with WinHTTP and decoded with Windows Media Foundation (AAC/MP4). yt-dlp can optionally be configured as a fallback only.
+
+## Playback status file
+
+The writer creates `music_status.json` in the mod's LeviLamina data directory (the same directory that contains the mod's cache directory). The file is refreshed every 250 ms and is written through a temporary file before replacement so readers are less likely to catch a partially-written JSON document.
+
+Fields:
+- `title`, `artist`, `video_id`, `url`
+- `position_ms` and `position` (seconds)
+- `duration_ms` and `duration` (seconds)
+- `state` (`idle`, `loading`, `playing`, or `paused`), `playing`, `paused`, `active`
+- `message`, `error`, `updated_at_ms`
+
+The file is intended as a local IPC handoff to another client-side script. It does not contain synced lyrics; the HUD can fetch lyrics separately and use `position_ms` to synchronize them.
 
 ## Usage
 
