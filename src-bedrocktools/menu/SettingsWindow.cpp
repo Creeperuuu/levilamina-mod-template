@@ -133,7 +133,7 @@ LRESULT SettingsWindow::handle(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     case WM_KEYDOWN:
     case WM_SYSKEYDOWN: mIn.keys.push_back((int)wp); return 0;
     case WM_CLOSE:
-        if (BedrockToolsMod::instance().running()) {
+        if (BedrockToolsMod::getInstance().running()) {
             ShowWindow(hwnd, SW_HIDE);
             return 0;
         }
@@ -251,7 +251,7 @@ void SettingsWindow::render(HDC dc, int w, int h) {
         bool toggle = checkbox(rc(row.left + 4, y + 6, 220, 22), widen(m.name), m.masterEnabled);
         if (toggle) {
             m.setMasterEnabled(!m.masterEnabled);
-            BedrockToolsMod::instance().saveConfigNow();
+            BedrockToolsMod::getInstance().saveConfigNow();
         }
 
         label(int(row.left + 12), int(y + 30), widen(m.description), cDim, true);
@@ -292,7 +292,7 @@ void SettingsWindow::render(HDC dc, int w, int h) {
                 } else {
                     m.keybind  = k;
                     mCaptureId = 0;
-                    BedrockToolsMod::instance().saveConfigNow();
+                    BedrockToolsMod::getInstance().saveConfigNow();
                 }
                 break;
             }
@@ -313,7 +313,7 @@ void SettingsWindow::render(HDC dc, int w, int h) {
         if (cornerHit) {
             mIn.pressed = false;
             m.corner    = (m.corner + 1) & 3;
-            BedrockToolsMod::instance().saveConfigNow();
+            BedrockToolsMod::getInstance().saveConfigNow();
         }
     }
 
