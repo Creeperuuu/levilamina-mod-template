@@ -122,6 +122,13 @@ LRESULT GuiWindow::handle(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         mIn.released = true;
         return 0;
     case WM_MOUSEWHEEL: mIn.wheel += GET_WHEEL_DELTA_WPARAM(wp); return 0;
+    case WM_SIZE: InvalidateRect(hwnd, nullptr, FALSE); return 0;
+    case WM_GETMINMAXINFO: {
+        // keep the layout from being squeezed into uselessness
+        auto*                                   mmi = reinterpret_cast<MINMAXINFO*>(lp);
+        mmi->ptMinTrackSize = {460, 520};
+        return 0;
+    }
     case WM_CHAR:
         if (wp >= 32 && wp != 127) mIn.typed.push_back((wchar_t)wp);
         return 0;
@@ -168,8 +175,8 @@ void GuiWindow::threadMain() {
     wc.hCursor       = LoadCursorW(nullptr, IDC_ARROW);
     RegisterClassExW(&wc);
 
-    DWORD style = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX;
-    RECT  want  = {0, 0, 620, 700};
+    DWORD style = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX | WS_THICKFRAME | WS_MAXIMIZEBOX;
+    RECT  want  = {0, 0, 500, 560};
     AdjustWindowRect(&want, style, FALSE);
     HWND hwnd = CreateWindowExW(
         WS_EX_TOPMOST, ClassName, L"Levi Music", style, CW_USEDEFAULT, CW_USEDEFAULT, rw(want), rh(want), nullptr, nullptr, inst, nullptr
@@ -344,7 +351,6 @@ bool GuiWindow::textField(RECT r, std::string& value, std::wstring const& hint, 
         SelectObject(mDc, ob);
         DeleteObject(pen);
         for (wchar_t c : mIn.typed) {
-            if (c == L' ') continue;
             value += audio::wideToUtf8(std::wstring(1, c));
             changed = true;
         }
@@ -374,8 +380,12 @@ bool GuiWindow::textField(RECT r, std::string& value, std::wstring const& hint, 
         textIn(mDc, t, hint, cDim, DT_LEFT | DT_VCENTER | DT_END_ELLIPSIS);
     } else {
         std::wstring w = widen(value);
-        // show the tail while editing, the head otherwise
-        textIn(mDc, t, w, cText, DT_LEFT | DT_VCENTER | (focused ? DT_RIGHT : DT_END_ELLIPSIS));
+        // Left-aligned like a normal text box; only when the text overflows the field while it
+        // is being edited, show the tail (where the caret is) instead of the head.
+        SIZE         sz{};
+        GetTextExtentPoint32W(mDc, w.c_str(), (int)w.size(), &sz);
+        bool const overflow = sz.cx > (t.right - t.left);
+        textIn(mDc, t, w, cText, DT_LEFT | DT_VCENTER | (focused && overflow ? DT_RIGHT : DT_END_ELLIPSIS));
     }
     return changed;
 }
