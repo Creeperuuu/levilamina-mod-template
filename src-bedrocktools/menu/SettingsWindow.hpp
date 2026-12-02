@@ -8,6 +8,8 @@
 #include <vector>
 #include <mutex>
 
+#include <windows.h>
+
 namespace bedrock_tools {
 
 class SettingsWindow {
