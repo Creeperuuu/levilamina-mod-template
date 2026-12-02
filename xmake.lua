@@ -73,7 +73,7 @@ target("bedrock-tools")
             "-Wno-potentially-evaluated-expression",
             {tools = {"clang_cl"}}
         )
-        set_toolchains("clang_cl")
+        set_toolchains("clang-cl")
     end
     add_packages("levilamina", "nlohmann_json")
     set_kind("shared")
