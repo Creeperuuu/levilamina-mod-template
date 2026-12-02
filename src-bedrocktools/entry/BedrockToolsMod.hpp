@@ -6,7 +6,6 @@
 // renders HUD modules through the proven MinecraftUIRenderContext::$flushText hook.
 
 #include <ll/api/mod/NativeMod.h>
-#include <ll/api/event/Listener.h>
 
 #include <atomic>
 
@@ -28,11 +27,10 @@ public:
     bool disable();
 
 private:
-    ll::mod::NativeMod&      mSelf;
-    std::atomic<bool>        mEnabled{false};
-    int                      mMenuKey = 0x76; // VK_F7, opens the settings window
-    ll::event::ListenerPtr   mKeyListener{};
-    void*                    mMenu = nullptr; // SettingsWindow (pimpl to keep windows.h out of headers)
+    ll::mod::NativeMod& mSelf;
+    std::atomic<bool>   mEnabled{false};
+    int                 mMenuKey = 0x76; // VK_F7, opens the settings window
+    void*               mMenu = nullptr; // SettingsWindow (pimpl to keep windows.h out of headers)
 };
 
 } // namespace bedrock_tools

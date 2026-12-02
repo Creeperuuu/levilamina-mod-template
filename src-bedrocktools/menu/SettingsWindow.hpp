@@ -7,6 +7,7 @@
 #include <string>
 #include <vector>
 #include <mutex>
+#include <atomic>
 
 #include <windows.h>
 
@@ -16,12 +17,16 @@ class SettingsWindow {
 public:
     void start();
     void stop();
+    // Menu open/close key (Windows VK code); polled on the UI thread, same mechanism as the
+    // Levi Music window (LL KeyInputEvent does not fire during gameplay).
+    void setMenuKey(int vk) { mMenuKey.store(vk); }
 
 private:
     static LRESULT CALLBACK wndProc(HWND, UINT, WPARAM, LPARAM);
     LRESULT                 handle(HWND, UINT, WPARAM, LPARAM);
     void                    threadMain();
     void                    render(HDC dc, int w, int h);
+    void                    pollKeys(HWND self);
 
     struct Widget {
         RECT r;
@@ -44,6 +49,9 @@ private:
     HDC  mDc   = nullptr;
     bool mPressed  = false;
     bool mPrevDown = false;
+    std::atomic<int> mMenuKey{0x76}; // VK_F7
+    bool mPrevMenuKey = false;
+    bool mPrevModuleKey[256] = {};
     POINT mMouse{};
     float mScroll    = 0.f;
     int   mCaptureId = 0; // module keybind capture in progress

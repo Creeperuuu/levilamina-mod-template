@@ -4,12 +4,7 @@
 #include "modules/HudModules.hpp"
 #include "render/HudRenderer.hpp"
 
-#include <ll/api/event/EventBus.h>
-#include <ll/api/event/input/KeyInputEvent.h>
 #include <ll/api/mod/RegisterHelper.h>
-#include <ll/api/service/TargetedBedrock.h>
-
-#include <mc/client/game/ClientInstance.h>
 
 #include <filesystem>
 #include <fstream>
@@ -73,32 +68,10 @@ bool BedrockToolsMod::enable() {
     registerRenderArm();
     mEnabled.store(true);
 
-    mKeyListener = ll::event::EventBus::getInstance().emplaceListener<ll::event::KeyInputEvent>(
-        [this](ll::event::KeyInputEvent& ev) {
-            int const vk     = ev.keyCode();
-            bool const down  = ev.isDown();
-            if (vk == mMenuKey && down) {
-                if (HWND hwnd = FindWindowW(L"BedrockToolsSettings", nullptr)) {
-                    WINDOWPLACEMENT wp{sizeof(wp)};
-                    GetWindowPlacement(hwnd, &wp);
-                    ShowWindow(hwnd, wp.showCmd == SW_SHOWMINIMIZED ? SW_RESTORE : SW_SHOW);
-                    SetForegroundWindow(hwnd);
-                }
-                return;
-            }
-            if (ModuleRegistry::get().onKey(vk, down)) return;
-            auto            ref    = ll::service::getClientInstance();
-            ClientInstance* client = ref.has_value() ? &ref.value() : nullptr;
-            if (client && client->getLocalPlayer()) {
-                // feed the keystrokes module regardless of its toggle state so the boxes
-                // reflect the real keys whenever the module is enabled
-                if (auto* m = ModuleRegistry::get().find("bedrocktools.Keystrokes")) m->onKey(vk, down);
-            }
-        },
-        ll::event::EventPriority::Normal,
-        ll::mod::NativeMod::current()
-    );
-
+    // Keys are handled by the settings window thread (GetAsyncKeyState polling, the proven
+    // Levi Music mechanism): the menu key toggles the window, module keybinds toggle
+    // modules, and the keystrokes HUD tracks W/A/S/D directly.
+    menuWindow().setMenuKey(mMenuKey);
     menuWindow().start();
     getSelf().getLogger().info("BedrockTools (PC port) ready - press the menu key to open settings");
     return true;
@@ -106,10 +79,6 @@ bool BedrockToolsMod::enable() {
 
 bool BedrockToolsMod::disable() {
     mEnabled.store(false);
-    if (mKeyListener) {
-        ll::event::EventBus::getInstance().removeListener(mKeyListener);
-        mKeyListener = nullptr;
-    }
     menuWindow().stop();
     HudRenderer::get().stop();
     saveConfigNow();

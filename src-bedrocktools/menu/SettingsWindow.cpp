@@ -1,6 +1,7 @@
 #include "menu/SettingsWindow.hpp"
 #include "core/ModuleRegistry.hpp"
 #include "entry/BedrockToolsMod.hpp"
+#include "modules/HudModules.hpp"
 
 #include <windows.h>
 
@@ -37,6 +38,16 @@ char const* keyName(int vk) {
     UINT scan = MapVirtualKeyA((UINT)vk, MAPVK_VK_TO_VSC);
     if (GetKeyNameTextA((LONG)(scan << 16), buf, sizeof(buf)) > 0) return buf;
     return "?";
+}
+
+// Same focus check as the Levi Music window: the game process (or this window) has focus.
+bool gameFocused(HWND self) {
+    HWND fg = GetForegroundWindow();
+    if (!fg) return false;
+    if (fg == self) return true;
+    DWORD pid = 0;
+    GetWindowThreadProcessId(fg, &pid);
+    return pid == GetCurrentProcessId();
 }
 
 } // namespace
@@ -124,6 +135,7 @@ LRESULT CALLBACK SettingsWindow::wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM 
 LRESULT SettingsWindow::handle(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     switch (msg) {
     case WM_TIMER:
+        pollKeys(hwnd); // hotkeys + module keybinds, polled like the Levi Music window
         InvalidateRect(hwnd, nullptr, TRUE); // hover states change every frame
         return 0;
     case WM_MOUSEWHEEL: mIn.wheel += GET_WHEEL_DELTA_WPARAM(wp); return 0;
@@ -210,6 +222,48 @@ void SettingsWindow::threadMain() {
     DeleteObject(mFontBold);
     DeleteObject(mFontSmall);
     UnregisterClassW(ClassName, inst);
+}
+
+// ---- key polling (proven mechanism: GetAsyncKeyState edges on the UI thread) ------------------------
+
+void SettingsWindow::pollKeys(HWND self) {
+    bool const focused = gameFocused(self);
+    bool const menuDown = focused && (GetAsyncKeyState(mMenuKey.load()) & 0x8000) != 0;
+    if (menuDown && !mPrevMenuKey) {
+        if (IsWindowVisible(self)) {
+            ShowWindow(self, SW_HIDE);
+        } else {
+            ShowWindow(self, SW_RESTORE);
+            SetForegroundWindow(self);
+        }
+    }
+    mPrevMenuKey = menuDown;
+
+    // module toggle keybinds (edge-triggered, game focused, not while capturing a key)
+    auto& mods = ModuleRegistry::get().modules();
+    for (auto const& m : mods) {
+        int const vk = m->keybind;
+        if (vk <= 0 || vk >= 256 || mCaptureId != 0) {
+            if (vk > 0 && vk < 256) mPrevModuleKey[vk] = false;
+            continue;
+        }
+        bool const down  = focused && (GetAsyncKeyState(vk) & 0x8000) != 0;
+        bool const edge  = down && !mPrevModuleKey[vk];
+        mPrevModuleKey[vk] = down;
+        if (edge) ModuleRegistry::get().onKey(vk, true);
+    }
+
+    // keystrokes module: track movement keys directly
+    if (auto* mod = ModuleRegistry::get().find("bedrocktools.Keystrokes")) {
+        auto* k            = static_cast<KeystrokesModule*>(mod);
+        bool const inWorld = focused;
+        k->w.store(inWorld && (GetAsyncKeyState('W') & 0x8000) != 0);
+        k->a.store(inWorld && (GetAsyncKeyState('A') & 0x8000) != 0);
+        k->s.store(inWorld && (GetAsyncKeyState('S') & 0x8000) != 0);
+        k->d.store(inWorld && (GetAsyncKeyState('D') & 0x8000) != 0);
+        k->space.store(inWorld && (GetAsyncKeyState(VK_SPACE) & 0x8000) != 0);
+        k->shift.store(inWorld && (GetAsyncKeyState(VK_SHIFT) & 0x8000) != 0);
+    }
 }
 
 // ---- render ----------------------------------------------------------------------------------------
