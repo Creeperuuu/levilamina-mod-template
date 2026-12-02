@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <optional>
 #include <string>
 
 #include <ll/api/event/EventBus.h>
@@ -142,7 +143,7 @@ void LyricsHud::onRender(ll::event::render::AfterUIRenderEvent& ev) noexcept {
         float y = top + 6.f * scale;
         if (!previousText.empty()) {
             drawText(ctx, left + 8.f * scale, y, maxWidth - 16.f * scale,
-                     previousText, muted, 0.78f * scale, ::ui::TextAlignment::Center);
+                     previousText, muted, 0.78f * scale, static_cast<::ui::TextAlignment>(2));
             y += rowH;
         }
 
@@ -156,7 +157,7 @@ void LyricsHud::onRender(ll::event::render::AfterUIRenderEvent& ev) noexcept {
                     float w = roughWidth(word.text, scale) + 3.f * scale;
                     bool const isActive = playback.positionMs >= word.startMs && playback.positionMs < word.endMs;
                     drawText(ctx, x, y, w + 4.f * scale, word.text, isActive ? active : white,
-                             scale, ::ui::TextAlignment::Left);
+                             scale, static_cast<::ui::TextAlignment>(0));
                     x += w;
                 }
             } else {
