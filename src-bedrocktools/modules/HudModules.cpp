@@ -10,7 +10,7 @@
 #include <mc/world/actor/Actor.h>
 #include <mc/world/actor/player/Inventory.h>
 #include <mc/world/actor/player/Player.h>
-#include <mc/world/container/Container.h>
+#include <mc/world/Container.h>
 #include <mc/world/effect/MobEffectInstance.h>
 #include <mc/world/item/ItemStack.h>
 #include <mc/world/item/ItemStackBase.h>
