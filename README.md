@@ -1,53 +1,40 @@
-# Levi Music
+# Levi TikTok Chat
 
-A client-side **YouTube music player** for [LeviLauncher](https://github.com/LiteLDev) / LeviLamina (Minecraft Bedrock, **Windows x64 only**).
-It is a port of the music player from [Creeperuuu/soundboard](https://github.com/Creeperuuu/soundboard) (`feature/youtube-music-enhanced`),
-without the Simple Voice Chat integration.
+A Windows x64, client-side TikTok LIVE chat reader for LeviLamina / LeviLauncher.
 
-> Work in progress. The code is built by CI but has not been tested in game yet.
+It connects to a TikTok LIVE account and prints ordinary chat messages in your own Minecraft chat window. Messages are inserted through the local client GUI; they are not sent to the Realm/server and other players cannot see them.
 
-## Features
+## Setup
 
-- Play a YouTube link, video ID or search term; queue tracks
-- Queue management: reorder, play now, remove, clear
-- Search tab with results you can play or queue
-- Scrubber with seek, -10 s / +10 s, pause / resume, skip, stop
-- Playback speed 0.5x - 2.0x (pitch preserved) and volume 0 - 200 %
-- Auto-advance, buffer length, output device picker with automatic recovery when the device changes
-- Drawn **inside the game** (no extra window): a panel on top of the HUD, mouse and keyboard work like a normal menu
-- Optional hotkeys for open / pause / next / stop (work while the HUD is showing)
-- **No yt-dlp.** Tracks are resolved directly through YouTube's InnerTube API (visionos / android / embedded clients, tried in turn),
-  downloaded with WinHTTP and decoded with Windows Media Foundation (AAC/MP4). yt-dlp can optionally be configured as a fallback only.
+1. Install the mod in your LeviLamina client.
+2. Start Minecraft once so the mod creates its config.
+3. Open `mods/levi-tiktok-chat/config/config.json` and set the TikTok username:
 
-## Usage
+```json
+{
+  "version": 1,
+  "username": "tiktok_username",
+  "autoConnect": true
+}
+```
 
-Press **F8** in a world to open the player panel (`openKey` in `config.json`, or the **Keys** tab). The mouse cursor appears; click a text field and type or paste (Ctrl+V) a YouTube link / search term, then press **Play** or **Queue**.
-Press **Esc** or **F8** again to close it. Mouse wheel scrolls the Queue / Search lists. The panel only opens in a world (not in menus or chat).
+4. Restart the client while that account is LIVE.
 
-Settings are stored in `mods/levi-music/config/config.json`.
+Use the username only (with or without `@`). The mod reconnects while enabled. TikTok may change its web endpoints or require a browser session, so connection availability can vary.
 
-## Differences from the Fabric mod
+## Current scope
 
-| Fabric soundboard | Levi Music |
-| --- | --- |
-| LavaPlayer + youtube-source, BASS decoder | InnerTube client + Windows Media Foundation |
-| Sent to voice chat | local playback only |
-| Minecraft screen and `/yt` commands | in-game panel (F8), no chat commands |
-| Playlists | single videos only |
-| Speed via BASS | built-in SOLA time-stretch |
+- TikTok LIVE room lookup
+- TikTok WebSocket connection and gzip/protobuf frame handling
+- Ordinary text chat messages in the local Minecraft chat
+- No music playback, YouTube, audio devices, queue, lyrics, or voice-chat integration
 
-Audio is downloaded completely before playback starts (a few seconds), then streamed from the cached file.
-YouTube changes its API often (e.g. the Android VR client stopped working on 2026-08-17). Each track is tried through every built-in client
-in turn and the error lists what each one said; if all of them break, point the optional `ytdlpPath` setting at a yt-dlp.exe as a fallback.
+Gift/follow events, emotes, chat controls, and an in-game settings screen are not included in this first version.
 
 ## Build
 
-```
+```sh
 xmake repo -u
 xmake f -y -p windows -a x64 -m release --target_type=client
 xmake
 ```
-
-## License
-
-CC0-1.0 (inherited from the LeviLamina mod template)
