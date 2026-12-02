@@ -2,7 +2,7 @@
 #include <ll/api/Config.h>
 #include <ll/api/event/EventBus.h>
 #include <ll/api/mod/RegisterHelper.h>
-#include <ll/api/service/ClientInstance.h>
+#include <ll/api/service/TargetedBedrock.h>
 #include <mc/client/game/ClientInstance.h>
 #include <mc/client/gui/GuiData.h>
 #include <algorithm>
