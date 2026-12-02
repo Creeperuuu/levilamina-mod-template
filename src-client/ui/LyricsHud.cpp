@@ -10,6 +10,7 @@
 #include <ll/api/service/TargetedBedrock.h>
 
 #include <mc/client/game/ClientInstance.h>
+#include <mc/client/game/IMinecraftGame.h>
 #include <mc/client/renderer/screen/MinecraftUIRenderContext.h>
 #include <mc/client/gui/TextAlignment.h>
 #include <mc/client/gui/TextMeasureData.h>
@@ -42,7 +43,7 @@ void drawText(MinecraftUIRenderContext& ctx, float x, float y, float width,
     area._y1 = y + 12.f * scale;
     ::TextMeasureData measure{scale, 0.0f, true, false, false, alignment};
     ::CaretMeasureData caret{0, false};
-    ctx.drawDebugText(area, value, color, 1.0f, alignment, measure, caret);
+    ctx.drawDebugText(area, std::string(value), color, 1.0f, alignment, measure, caret);
 }
 
 } // namespace

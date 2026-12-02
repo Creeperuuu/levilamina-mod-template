@@ -7,7 +7,9 @@
 #include "lyrics/Lyrics.h"
 #include "player/PlayerApi.h"
 
-namespace ll::event::render { class AfterUIRenderEvent; }
+namespace ll::event::inline render {
+class AfterUIRenderEvent;
+}
 
 namespace levi_music::ui {
 
