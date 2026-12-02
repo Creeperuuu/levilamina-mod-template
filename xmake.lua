@@ -81,5 +81,8 @@ target("bedrock-tools")
     set_symbols("debug")
     add_headerfiles("src-bedrocktools/**.hpp", "src-bedrocktools/**.h")
     add_files("src-bedrocktools/**.cpp")
+    -- LeviLamina refuses to load a native mod that doesn't override the global new/delete
+    -- operators with its unified allocator (exports ll_memory_operator_overrided).
+    add_files("src/mod/MemoryOperators.cpp")
     add_includedirs("src-bedrocktools")
     add_syslinks("user32", "gdi32")
