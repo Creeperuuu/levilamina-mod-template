@@ -4,7 +4,7 @@ A client-side **YouTube music player** for [LeviLauncher](https://github.com/Lit
 It is a port of the music player from [Creeperuuu/soundboard](https://github.com/Creeperuuu/soundboard) (`feature/youtube-music-enhanced`),
 without the Simple Voice Chat integration.
 
-> Work in progress. The code is built by CI but has not been tested in game yet.
+> Work in progress. The native lyrics HUD integration has not yet been compiled or tested in game; verify the build and rendering against the installed LeviLamina / Minecraft version.
 
 ## Features
 
@@ -16,7 +16,9 @@ without the Simple Voice Chat integration.
 - Auto-advance, buffer length, output device picker with automatic recovery when the device changes
 - Drawn **inside the game** (no extra window): a panel on top of the HUD, mouse and keyboard work like a normal menu
 - Optional hotkeys for open / pause / next / stop (work while the HUD is showing)
-- **Playback status writer:** exports the current track and playback position to `music_status.json` every 250 ms for external client-side scripts (e.g. an LSE lyrics HUD)
+- **Native lyrics HUD:** fetches word-synced or line-synced lyrics from LRCMux and draws them locally in the Minecraft UI render pass, including on Realms; active words are highlighted when word timestamps are available
+- **Customizable lyrics placement:** normalized X/Y screen position, text scale, and optional translucent background in `config.json`
+- **Playback status writer:** exports the current track and playback position to `music_status.json` every 250 ms for external client-side integrations
 - **No yt-dlp.** Tracks are resolved directly through YouTube's InnerTube API (visionos / android / embedded clients, tried in turn),
   downloaded with WinHTTP and decoded with Windows Media Foundation (AAC/MP4). yt-dlp can optionally be configured as a fallback only.
 
@@ -31,7 +33,7 @@ Fields:
 - `state` (`idle`, `loading`, `playing`, or `paused`), `playing`, `paused`, `active`
 - `message`, `error`, `updated_at_ms`
 
-The file is intended as a local IPC handoff to another client-side script. It does not contain synced lyrics; the HUD can fetch lyrics separately and use `position_ms` to synchronize them.
+The file is intended as a local IPC handoff to another client-side script. The built-in native lyrics HUD instead reads playback snapshots directly from the player, so it does not depend on this file.
 
 ## Usage
 
@@ -39,6 +41,18 @@ Press **F8** in a world to open the player panel (`openKey` in `config.json`, or
 Press **Esc** or **F8** again to close it. Mouse wheel scrolls the Queue / Search lists. The panel only opens in a world (not in menus or chat).
 
 Settings are stored in `mods/levi-music/config/config.json`.
+
+### Lyrics HUD position
+
+The native lyrics HUD is enabled by default. Edit these values in `config.json` and restart the mod/game:
+
+- `lyricsHudEnabled`: show or hide the HUD
+- `lyricsHudX`: horizontal anchor from `0.0` (left) to `1.0` (right); `0.5` is centered
+- `lyricsHudY`: vertical anchor from `0.0` (top) to `1.0` (bottom); `0.82` is near the bottom
+- `lyricsHudScale`: text size multiplier from `0.6` to `2.0`
+- `lyricsHudBackground`: show or hide the translucent background
+
+Example: `lyricsHudX: 0.5`, `lyricsHudY: 0.75` places the lyrics centered and slightly above the default position.
 
 ## Differences from the Fabric mod
 
