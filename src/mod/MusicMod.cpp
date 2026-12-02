@@ -120,6 +120,7 @@ bool MusicMod::disable() {
     getSelf().getLogger().debug("Disabling...");
     mGui.disable(); // first: the UI talks to the player
 
+    if (mPlayer) mPlayer->stop(); // let the writer publish an idle state before it exits
     mStatusWriterRunning = false;
     if (mStatusWriter.joinable()) mStatusWriter.join();
 
