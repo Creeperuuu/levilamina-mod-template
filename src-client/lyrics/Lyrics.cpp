@@ -121,16 +121,15 @@ void Service::stop() {
     if (mThread.joinable() && mThread.get_id() != std::this_thread::get_id()) mThread.join();
 }
 
-void Service::updateTrack(yt::TrackInfo const& track, int64_t durationMs) {
-    std::string id = !track.videoId.empty()
-        ? track.videoId
-        : track.title + "|" + track.author;
+void Service::updateTrack(yt::TrackInfo const& track, int64_t durationMs, bool wordSync) {
+    std::string id = (!track.videoId.empty() ? track.videoId : track.title + "|" + track.author) + (wordSync ? "|word" : "|line");
     {
         std::lock_guard<std::mutex> lock(mMutex);
         if (id == mTrackId) return;
         mTrackId = std::move(id);
         mRequestedTrack = track;
         mRequestedDurationMs = durationMs > 0 ? durationMs : track.durationMs;
+        mRequestedWordSync = wordSync;
         ++mGeneration;
         mLines.clear();
         mLoaded = false;
@@ -150,6 +149,7 @@ void Service::run() {
         yt::TrackInfo track;
         int64_t durationMs = 0;
         uint64_t generation = 0;
+        bool wordSync = false;
         {
             std::unique_lock<std::mutex> lock(mMutex);
             mCv.wait(lock, [this] { return mStopping.load() || mPending; });
@@ -157,6 +157,7 @@ void Service::run() {
             track = mRequestedTrack;
             durationMs = mRequestedDurationMs;
             generation = mGeneration;
+            wordSync = mRequestedWordSync;
             mPending = false;
         }
 
@@ -170,7 +171,7 @@ void Service::run() {
         std::string url = "https://api.lrcmux.dev/get?artist=" + encodeQuery(artist) +
             "&title=" + encodeQuery(title) +
             "&duration=" + std::to_string(std::max<int64_t>(0, (durationMs + 500) / 1000)) +
-            "&format=json&level=word&strict=false";
+            "&format=json" + (wordSync ? "&level=word" : "") + "&strict=false";
 
         bool retry = true;
         while (retry && !mStopping.load()) {

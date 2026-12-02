@@ -90,7 +90,7 @@ void LyricsHud::onRender(ll::event::render::AfterUIRenderEvent& ev) noexcept {
         if (!playback.hasCurrent ||
             (playback.state != player::State::Playing && playback.state != player::State::Paused)) return;
 
-        mLyrics->updateTrack(playback.current, playback.lengthMs);
+        mLyrics->updateTrack(playback.current, playback.lengthMs, mConfig->lyricsHudWordSync);
         auto lyricState = mLyrics->snapshot();
 
         auto& ctx = ev.uiRenderContext();
@@ -150,7 +150,7 @@ void LyricsHud::onRender(ll::event::render::AfterUIRenderEvent& ev) noexcept {
 
         if (!currentText.empty()) {
             auto const& line = current >= 0 ? lyricState.lines[static_cast<size_t>(current)] : lyrics::Line{};
-            if (current >= 0 && !line.words.empty()) {
+            if (mConfig->lyricsHudWordSync && current >= 0 && !line.words.empty()) {
                 float totalWidth = 0.f;
                 for (auto const& word : line.words) totalWidth += roughWidth(word.text, scale);
                 float x = anchorX - totalWidth * 0.5f;
@@ -162,8 +162,15 @@ void LyricsHud::onRender(ll::event::render::AfterUIRenderEvent& ev) noexcept {
                     x += w;
                 }
             } else {
+                std::string formatted = mConfig->lyricsHudPrefix;
+                constexpr char token[] = "{currLrc}";
+                size_t at = 0;
+                while ((at = formatted.find(token, at)) != std::string::npos) {
+                    formatted.replace(at, sizeof(token) - 1, currentText);
+                    at += currentText.size();
+                }
                 drawText(ctx, left + 8.f * scale, y, maxWidth - 16.f * scale,
-                         currentText, current >= 0 ? active : white, scale, ::ui::TextAlignment::Center);
+                         formatted, current >= 0 ? active : white, scale, ::ui::TextAlignment::Center);
             }
             y += rowH;
         }

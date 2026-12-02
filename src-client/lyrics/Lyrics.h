@@ -39,7 +39,7 @@ public:
 
     void start();
     void stop();
-    void updateTrack(yt::TrackInfo const& track, int64_t durationMs);
+    void updateTrack(yt::TrackInfo const& track, int64_t durationMs, bool wordSync = false);
     Snapshot snapshot() const;
 
 private:
@@ -53,6 +53,7 @@ private:
     uint64_t mGeneration = 0;
     yt::TrackInfo mRequestedTrack;
     int64_t mRequestedDurationMs = 0;
+    bool mRequestedWordSync = false;
     std::string mTrackId;
     std::vector<Line> mLines;
     std::string mStatus = "Waiting for music";

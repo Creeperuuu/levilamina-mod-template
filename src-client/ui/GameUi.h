@@ -74,7 +74,7 @@ private:
         bool    consumed = false;
     };
 
-    enum Tab { TabPlayer = 0, TabQueue = 1, TabSearch = 2, TabAudio = 3, TabKeys = 4, TabCount = 5 };
+    enum Tab { TabPlayer = 0, TabQueue = 1, TabSearch = 2, TabAudio = 3, TabKeys = 4, TabLyrics = 5, TabCount = 6 };
 
     struct SliderResult {
         bool changed = false;
@@ -98,6 +98,7 @@ private:
     void drawSearchTab();
     void drawAudioTab();
     void drawKeysTab();
+    void drawLyricsTab();
     void drawTrackRow(R row, float textW, yt::TrackInfo const& t, std::string const& prefix);
     void runSearch();
     void refreshDevices();

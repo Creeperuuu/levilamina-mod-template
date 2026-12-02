@@ -25,6 +25,8 @@ struct Config {
     float lyricsHudY = 0.82f;         // normalized vertical position: 0 = top, 1 = bottom
     float lyricsHudScale = 1.0f;      // text size multiplier: 0.6..2.0
     bool  lyricsHudBackground = true; // translucent background behind lyrics
+    bool  lyricsHudWordSync = false;  // optional word-level highlighting
+    std::string lyricsHudPrefix = "lyrics: \"§l> {currLrc} < §r\"";
 
     // ---- Hotkeys (Windows virtual-key codes, 0 = disabled) --------------------------------
     int openKey  = 119; // F8: open/close the music player window

@@ -702,7 +702,7 @@ void GameUi::drawPanel() {
     if (button({kW - 18, 3, 14, 12}, "X", false, hover({kW - 18, 3, 14, 12}) ? &kRed : nullptr)) mCloseRequested = true;
 
     // Tabs
-    static char const* const names[TabCount] = {"Player", "Queue", "Search", "Audio", "Keys"};
+    static char const* const names[TabCount] = {"Player", "Queue", "Search", "Audio", "Keys", "Lyrics"};
     float const              tabW            = (kW - 16.f - 4.f * static_cast<float>(TabCount - 1)) / static_cast<float>(TabCount);
     for (int i = 0; i < TabCount; ++i) {
         R const r{8.f + i * (tabW + 4.f), 21, tabW, 14};
@@ -720,6 +720,7 @@ void GameUi::drawPanel() {
     case TabSearch: drawSearchTab(); break;
     case TabAudio: drawAudioTab(); break;
     case TabKeys: drawKeysTab(); break;
+    case TabLyrics: drawLyricsTab(); break;
     default: break;
     }
 }
@@ -1021,6 +1022,28 @@ void GameUi::drawAudioTab() {
         y += 22;
         if (button({x, y, 90, 14}, "Refresh devices")) refreshDevices();
     }
+}
+
+void GameUi::drawLyricsTab() {
+    auto& cfg = *mHost.cfg;
+    float const x = 8.f, cw = kW - 16.f;
+    float y = 44.f;
+    if (toggleBox({x, y, cw, 14}, "Enable lyrics HUD", cfg.lyricsHudEnabled)) { cfg.lyricsHudEnabled = !cfg.lyricsHudEnabled; saveConfig(); }
+    y += 21.f;
+    label(x, y, 120, "Horizontal position", kText, 0.78f);
+    label(x + cw - 52, y, 52, std::to_string(static_cast<int>(cfg.lyricsHudX * 100.f)) + "%", kMuted, 0.78f); y += 11.f;
+    { float v=cfg.lyricsHudX; auto r=slider({x,y,cw,9},v,0.f,1.f,0.01f); if(r.changed) cfg.lyricsHudX=v; if(r.changed||r.ended) saveConfig(); } y+=17.f;
+    label(x, y, 120, "Vertical position", kText, 0.78f);
+    label(x + cw - 52, y, 52, std::to_string(static_cast<int>(cfg.lyricsHudY * 100.f)) + "%", kMuted, 0.78f); y += 11.f;
+    { float v=cfg.lyricsHudY; auto r=slider({x,y,cw,9},v,0.f,1.f,0.01f); if(r.changed) cfg.lyricsHudY=v; if(r.changed||r.ended) saveConfig(); } y+=17.f;
+    label(x, y, 100, "Text scale", kText, 0.78f);
+    char sb[24]{}; std::snprintf(sb,sizeof(sb),"%.2fx",cfg.lyricsHudScale); label(x+cw-52,y,52,sb,kMuted,0.78f); y+=11.f;
+    { float v=cfg.lyricsHudScale; auto r=slider({x,y,cw,9},v,0.6f,2.f,0.05f); if(r.changed) cfg.lyricsHudScale=v; if(r.changed||r.ended) saveConfig(); } y+=17.f;
+    if(toggleBox({x,y,cw,14},"Translucent background",cfg.lyricsHudBackground)){cfg.lyricsHudBackground=!cfg.lyricsHudBackground;saveConfig();} y+=17.f;
+    if(toggleBox({x,y,cw,14},"Word-level highlighting (experimental)",cfg.lyricsHudWordSync)){cfg.lyricsHudWordSync=!cfg.lyricsHudWordSync;saveConfig();} y+=19.f;
+    label(x,y,cw,"Current-line format (use {currLrc} for lyrics)",kMuted,0.72f); y+=12.f;
+    if(textField({x,y,cw,17},cfg.lyricsHudPrefix,"lyrics: \"§l> {currLrc} < §r\"")) saveConfig();
+    y+=20.f; label(x,y,cw,"Example: §l> Hello world < §r",kMuted,0.72f);
 }
 
 void GameUi::drawKeysTab() {
