@@ -8,6 +8,7 @@
 #include <ll/api/service/TargetedBedrock.h>
 
 #include <mc/client/game/ClientInstance.h>
+#include <mc/client/game/IMinecraftGame.h>
 #include <mc/client/gui/Font.h>
 #include <mc/client/gui/FontRepository.h>
 #include <mc/client/gui/TextAlignment.h>
@@ -86,35 +87,35 @@ ClientInstance* currentClient() {
 // ---- Draw facade -------------------------------------------------------------------------------
 
 void Draw::fill(float x0, float y0, float x1, float y1, float r, float g, float b, float a) const {
-    auto* ctx = static_cast<MinecraftUIRenderContext*>(ctx);
-    ctx->fillRectangle(makeArea(x0, y0, x1, y1, ox, oy), ::mce::Color(r, g, b, a), 1.0f);
+    auto* rc = static_cast<MinecraftUIRenderContext*>(ctx);
+    rc->fillRectangle(makeArea(x0, y0, x1, y1, ox, oy), ::mce::Color(r, g, b, a), 1.0f);
 }
 
 void Draw::outline(float x0, float y0, float x1, float y1, float r, float g, float b, float a) const {
-    auto* ctx = static_cast<MinecraftUIRenderContext*>(ctx);
-    ctx->drawRectangle(makeArea(x0, y0, x1, y1, ox, oy), ::mce::Color(r, g, b, a), 1.0f, 1);
+    auto* rc = static_cast<MinecraftUIRenderContext*>(ctx);
+    rc->drawRectangle(makeArea(x0, y0, x1, y1, ox, oy), ::mce::Color(r, g, b, a), 1.0f, 1);
 }
 
 void Draw::text(
     float x, float y, float w, float h, std::string const& str, float r, float g, float b, float a, float scale
 ) const {
-    auto*          ctx   = static_cast<MinecraftUIRenderContext*>(ctx);
+    auto*          rc    = static_cast<MinecraftUIRenderContext*>(ctx);
     ::TextMeasureData data{scale, 0.0f, true, false, false, ::ui::TextAlignment::Left};
     ::CaretMeasureData    caret{0, false};
     std::string           s = str;
     ::mce::Color          color(r, g, b, a);
     if (gFrameFont) {
-        ctx->drawText(*gFrameFont, makeArea(x, y, x + w, y + h, ox, oy), std::move(s), color, 1.0f, ::ui::TextAlignment::Left, data, caret);
+        rc->drawText(*gFrameFont, makeArea(x, y, x + w, y + h, ox, oy), std::move(s), color, 1.0f, ::ui::TextAlignment::Left, data, caret);
     } else {
-        ctx->drawDebugText(makeArea(x, y, x + w, y + h, ox, oy), std::move(s), color, 1.0f, ::ui::TextAlignment::Left, data, caret);
+        rc->drawDebugText(makeArea(x, y, x + w, y + h, ox, oy), std::move(s), color, 1.0f, ::ui::TextAlignment::Left, data, caret);
     }
 }
 
 float Draw::textWidth(std::string const& str, float scale) const {
-    auto* ctx = static_cast<MinecraftUIRenderContext*>(ctx);
+    auto* rc = static_cast<MinecraftUIRenderContext*>(ctx);
     if (!gFrameFont) return (float)str.size() * 8.f * scale;
     try {
-        return (float)ctx->getLineLength(*gFrameFont, str, scale, false);
+        return (float)rc->getLineLength(*gFrameFont, str, scale, false);
     } catch (...) {
         return (float)str.size() * 8.f * scale;
     }
