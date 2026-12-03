@@ -9,7 +9,7 @@
 #include <ll/api/event/Listener.h>
 #include <ll/api/mod/NativeMod.h>
 
-namespace ll::event::render { class AfterUIRenderEvent; }
+namespace ll::event::inline render { class AfterUIRenderEvent; }
 namespace levi_tiktok {
 class TikTokChatMod {
 public:
