@@ -1,6 +1,7 @@
 #include "mod/TikTokChatMod.h"
 #include <ll/api/Config.h>
 #include <ll/api/event/EventBus.h>
+#include <ll/api/event/render/UIRenderEvent.h>
 #include <ll/api/mod/RegisterHelper.h>
 #include <ll/api/service/TargetedBedrock.h>
 #include <mc/client/game/ClientInstance.h>
